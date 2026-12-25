@@ -13,6 +13,8 @@ public class OrderDeliveryResponse
     public string? City { get; set; }
     public string? Warehouse { get; set; }
     public string? PostalCode { get; set; }
+    public string? TrackingNumber { get; set; }
+    public string? TrackingStatus { get; set; }
 }
 
 public class OrderRecipientResponse

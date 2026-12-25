@@ -195,6 +195,7 @@ public class OrderService : IOrderService
             .Include(o => o.Items)
             .Include(o => o.DeliveryMethod)
             .Include(o => o.PaymentMethod)
+            .Include(o => o.Waybill)
             .Where(o => o.UserId == userId)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
@@ -211,6 +212,7 @@ public class OrderService : IOrderService
             .Include(o => o.Items)
             .Include(o => o.DeliveryMethod)
             .Include(o => o.PaymentMethod)
+            .Include(o => o.Waybill)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
 
         return order is null ? null : MapToResponse(order);
@@ -222,6 +224,7 @@ public class OrderService : IOrderService
             .Include(o => o.Items)
             .Include(o => o.DeliveryMethod)
             .Include(o => o.PaymentMethod)
+            .Include(o => o.Waybill)
             .Where(o => o.GuestToken == guestToken)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
@@ -295,7 +298,9 @@ public class OrderService : IOrderService
             Method = o.DeliveryMethod?.Slug ?? string.Empty,
             City = o.Delivery.City,
             Warehouse = o.Delivery.Warehouse,
-            PostalCode = o.Delivery.PostalCode
+            PostalCode = o.Delivery.PostalCode,
+            TrackingNumber = o.Waybill?.Number,
+            TrackingStatus = o.Waybill?.Status
         },
         Recipient = new OrderRecipientResponse
         {

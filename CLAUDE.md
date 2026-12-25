@@ -498,6 +498,9 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - `GET/PUT /api/v1/cart/state`: кошик юзера між пристроями (таблиця `UserCarts`, jsonb).
 - `OrderItems.BadgeCustomization` / `CertificateCustomization` (jsonb): дизайн значка чи грамоти в замовленні.
 - **Нова Пошта**: сайт шукає міста й відділення лише через `GET /api/v1/nova-poshta/cities?search=` і `/cities/{settlementRef}/warehouses?search=` (`NovaPoshtaService`, кеш 1 год; збій НП → 503). Замовлення зберігає `Delivery.CityRef` і `Delivery.WarehouseRef` для накладних; порожні, якщо адресу вписали вручну.
+- **Накладні НП** (`WaybillService`, таблиця `OrderWaybills`, 1:1 із замовленням): `POST/DELETE /api/v1/admin/orders/{id}/waybill`, `POST .../refresh`, `GET .../label` (PDF 100x100). Відправник і вид післяплати (`money` / `control`) лежать у `DeliveryMethod.Settings` (`NovaPoshtaSettings`). Доставку платить покупець.
+- **Відстеження**: `NovaPoshtaTracker` раз на 30 хв оновлює активні посилки й рухає замовлення лише вперед: у дорозі → «Відправлено», отримано → «Доставлено». Ці назви статусів шукаються за текстом, не перейменовувати. Відмова лише показується.
+- Для HTTP-клієнта НП вимкнено логи: адреса етикетки містить API-ключ.
 - **API-ключ доставки** лежить у `DeliveryMethod.Settings` і назовні не віддається: публічний API дає `{}`, адмінка бачить лише `hasApiKey`, журнал змін його маскує (`DeliverySettings`).
 - **Фонові задачі**: `IBackgroundTaskRunner.Run(назва, sp => ...)`, власний scope і лог помилок. Голий `Task.Run` не використовувати.
 - **ChatHub**: клієнт має доступ лише до власної розмови, адмін лише з правом `chats`.

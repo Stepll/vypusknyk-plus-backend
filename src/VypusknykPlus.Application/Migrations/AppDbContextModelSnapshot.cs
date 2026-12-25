@@ -1169,6 +1169,63 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("OrderStatuses");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderWaybill", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Afterpayment")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DeliveryCost")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("DocumentRef")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
+                    b.Property<string>("EstimatedDelivery")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StatusUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.ToTable("OrderWaybills");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.PageContent", b =>
                 {
                     b.Property<string>("Slug")
@@ -3902,6 +3959,17 @@ namespace VypusknykPlus.Application.Migrations
                     b.Navigation("RibbonCustomization");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderWaybill", b =>
+                {
+                    b.HasOne("VypusknykPlus.Application.Entities.Order", "Order")
+                        .WithOne("Waybill")
+                        .HasForeignKey("VypusknykPlus.Application.Entities.OrderWaybill", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.PasswordResetToken", b =>
                 {
                     b.HasOne("VypusknykPlus.Application.Entities.User", "User")
@@ -4362,6 +4430,8 @@ namespace VypusknykPlus.Application.Migrations
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Order", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Waybill");
                 });
 
             modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderStatus", b =>

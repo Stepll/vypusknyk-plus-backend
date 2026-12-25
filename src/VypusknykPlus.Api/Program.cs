@@ -46,7 +46,10 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Minio:Endpoint"]))
 // --- Database ---
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(10));
+// No request logging: the label URL contains the Nova Poshta key
+builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+builder.Services.AddScoped<IWaybillService, WaybillService>();
+builder.Services.AddHostedService<NovaPoshtaTracker>();
 builder.Services.AddScoped<ICurrentAdminProvider, CurrentAdminProvider>();
 builder.Services.AddScoped<AuditInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>

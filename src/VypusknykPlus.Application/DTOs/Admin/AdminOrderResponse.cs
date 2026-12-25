@@ -29,6 +29,7 @@ public class AdminOrderResponse
     public string PaymentMethodName { get; set; } = string.Empty;
     public AdminRecipientResponse Recipient { get; set; } = new();
     public AdminDeliveryResponse Delivery { get; set; } = new();
+    public WaybillResponse? Waybill { get; set; }
     public List<AdminOrderItemResponse> Items { get; set; } = [];
 
     // Discounts
@@ -56,4 +57,6 @@ public class AdminDeliveryResponse
     public string? City { get; set; }
     public string? Warehouse { get; set; }
     public string? PostalCode { get; set; }
+    public string? CityRef { get; set; }
+    public string? WarehouseRef { get; set; }
 }

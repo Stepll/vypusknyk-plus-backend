@@ -33,6 +33,7 @@ public class AdminService : IAdminService
             .Include(o => o.PaymentMethod)
             .Include(o => o.Promotion)
             .Include(o => o.PromoCode)
+            .Include(o => o.Waybill)
             .AsNoTracking()
             .AsQueryable();
 
@@ -64,6 +65,7 @@ public class AdminService : IAdminService
             .Include(o => o.PaymentMethod)
             .Include(o => o.Promotion)
             .Include(o => o.PromoCode)
+            .Include(o => o.Waybill)
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id);
 
@@ -741,7 +743,10 @@ public class AdminService : IAdminService
             City = o.Delivery.City,
             Warehouse = o.Delivery.Warehouse,
             PostalCode = o.Delivery.PostalCode,
+            CityRef = o.Delivery.CityRef,
+            WarehouseRef = o.Delivery.WarehouseRef,
         },
+        Waybill = WaybillService.Map(o.Waybill),
         Items = o.Items.Select(i => new AdminOrderItemResponse
         {
             Id = i.Id,

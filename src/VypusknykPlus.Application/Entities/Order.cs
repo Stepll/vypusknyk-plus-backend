@@ -14,6 +14,7 @@ public class Order : BaseEntity
 
     public long DeliveryMethodId { get; set; }
     public DeliveryMethod DeliveryMethod { get; set; } = null!;
+    public OrderWaybill? Waybill { get; set; }
 
     public long PaymentMethodId { get; set; }
     public PaymentMethod PaymentMethod { get; set; } = null!;
