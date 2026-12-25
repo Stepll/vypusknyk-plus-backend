@@ -36,7 +36,9 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
     private const string LabelUrl = "https://my.novaposhta.ua/orders/printMarking100x100";
     private const string Slug = "nova-poshta";
     private const int MaxSearchLength = 60;
-    private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kiev");
+    private static readonly TimeZoneInfo Kyiv =
+        // Newer systems have only the new name, older ones only the old one
+        TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Kyiv", out var zone) ? zone : TimeZoneInfo.FindSystemTimeZoneById("Europe/Kiev");
     private static readonly TimeSpan CacheFor = TimeSpan.FromHours(1);
 
     public async Task<List<NovaPoshtaCity>> SearchCitiesAsync(string search, CancellationToken ct = default)
