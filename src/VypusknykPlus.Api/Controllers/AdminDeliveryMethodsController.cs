@@ -5,6 +5,7 @@ using System.Text.Json;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services;
 using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
@@ -44,7 +45,7 @@ public class AdminDeliveryMethodsController : ControllerBase
         if (method is null) return NotFound();
 
         method.IsEnabled = request.IsEnabled;
-        method.Settings = request.Settings;
+        method.Settings = DeliverySettings.Merge(request.Settings, method.Settings, request.ApiKey);
         method.CheckoutFields = JsonSerializer.Serialize(request.CheckoutFields);
         method.UpdatedAt = DateTime.UtcNow;
 
@@ -64,7 +65,8 @@ public class AdminDeliveryMethodsController : ControllerBase
             Name = m.Name,
             Slug = m.Slug,
             IsEnabled = m.IsEnabled,
-            Settings = m.Settings,
+            Settings = DeliverySettings.WithoutApiKey(m.Settings),
+            HasApiKey = DeliverySettings.GetApiKey(m.Settings) is not null,
             CheckoutFields = fields,
         };
     }

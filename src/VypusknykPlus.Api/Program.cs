@@ -45,6 +45,8 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Minio:Endpoint"]))
 
 // --- Database ---
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<ICurrentAdminProvider, CurrentAdminProvider>();
 builder.Services.AddScoped<AuditInterceptor>();
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>

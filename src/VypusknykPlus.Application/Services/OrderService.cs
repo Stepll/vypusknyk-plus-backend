@@ -113,6 +113,8 @@ public class OrderService : IOrderService
             {
                 City = request.Delivery.City,
                 Warehouse = request.Delivery.Warehouse,
+                CityRef = request.Delivery.CityRef?.ToString(),
+                WarehouseRef = request.Delivery.WarehouseRef?.ToString(),
                 PostalCode = request.Delivery.PostalCode
             },
             Recipient = new RecipientInfo

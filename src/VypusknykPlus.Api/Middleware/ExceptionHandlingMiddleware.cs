@@ -37,6 +37,7 @@ public class ExceptionHandlingMiddleware
             ArgumentException => HttpStatusCode.BadRequest,
             KeyNotFoundException => HttpStatusCode.NotFound,
             ForbiddenException => HttpStatusCode.Forbidden,
+            NovaPoshtaException => HttpStatusCode.ServiceUnavailable,
             UnauthorizedAccessException => HttpStatusCode.Unauthorized,
             _ => HttpStatusCode.InternalServerError
         };

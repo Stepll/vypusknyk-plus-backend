@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services;
 
 namespace VypusknykPlus.Application.Data;
 
@@ -75,14 +76,8 @@ public class AuditInterceptor : SaveChangesInterceptor
 
         if (logs.Count > 0)
         {
-            // Detach everything except AuditLog to prevent accidental re-save of tracked entities
-            foreach (var entry in context.ChangeTracker.Entries()
-                .Where(e => e.Entity is not AuditLog)
-                .ToList())
-            {
-                entry.State = EntityState.Detached;
-            }
-
+            // EF has already accepted the saved changes, so this only writes the logs. Do not detach
+            // the tracked entities: the caller may still use them, and EF would insert them again.
             context.Set<AuditLog>().AddRange(logs);
             await context.SaveChangesAsync(ct);
         }
@@ -113,7 +108,7 @@ public class AuditInterceptor : SaveChangesInterceptor
                 action = "Create";
                 var snapshot = entry.Properties
                     .Where(p => !ExcludedFields.Contains(p.Metadata.Name) && p.CurrentValue is not null)
-                    .ToDictionary(p => p.Metadata.Name, p => p.CurrentValue!.ToString());
+                    .ToDictionary(p => p.Metadata.Name, p => AuditValue(p, p.CurrentValue));
                 changesJson = JsonSerializer.Serialize(snapshot);
             }
             else
@@ -128,7 +123,7 @@ public class AuditInterceptor : SaveChangesInterceptor
                     action = "Update";
                     var changes = entry.Properties
                         .Where(p => p.IsModified && !ExcludedFields.Contains(p.Metadata.Name))
-                        .Select(p => new FieldChange(p.Metadata.Name, p.OriginalValue?.ToString(), p.CurrentValue?.ToString()))
+                        .Select(p => new FieldChange(p.Metadata.Name, AuditValue(p, p.OriginalValue), AuditValue(p, p.CurrentValue)))
                         .ToList();
 
                     if (changes.Count == 0) continue;
@@ -220,6 +215,12 @@ public class AuditInterceptor : SaveChangesInterceptor
             }
         }
     }
+
+    // Delivery settings hold the carrier API key, which must not end up in the history page
+    private static string? AuditValue(Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry p, object? value) =>
+        p.Metadata.Name == nameof(DeliveryMethod.Settings) && p.EntityEntry.Entity is DeliveryMethod
+            ? DeliverySettings.Mask(value?.ToString())
+            : value?.ToString();
 
     private static long GetEntityId(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry)
         => entry.Properties.FirstOrDefault(p => p.Metadata.Name == "Id")?.CurrentValue is long id ? id : 0L;

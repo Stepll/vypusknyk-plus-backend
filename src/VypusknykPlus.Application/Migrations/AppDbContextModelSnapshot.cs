@@ -3516,6 +3516,10 @@ namespace VypusknykPlus.Application.Migrations
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)");
 
+                            b1.Property<string>("CityRef")
+                                .HasMaxLength(36)
+                                .HasColumnType("character varying(36)");
+
                             b1.Property<string>("PostalCode")
                                 .HasMaxLength(10)
                                 .HasColumnType("character varying(10)");
@@ -3523,6 +3527,10 @@ namespace VypusknykPlus.Application.Migrations
                             b1.Property<string>("Warehouse")
                                 .HasMaxLength(200)
                                 .HasColumnType("character varying(200)");
+
+                            b1.Property<string>("WarehouseRef")
+                                .HasMaxLength(36)
+                                .HasColumnType("character varying(36)");
 
                             b1.HasKey("OrderId");
 

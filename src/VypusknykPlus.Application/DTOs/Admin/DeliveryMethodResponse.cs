@@ -17,6 +17,7 @@ public class DeliveryMethodResponse
     public string Slug { get; set; } = string.Empty;
     public bool IsEnabled { get; set; }
     public string Settings { get; set; } = "{}";
+    public bool HasApiKey { get; set; }
     public List<DeliveryCheckoutFieldDto> CheckoutFields { get; set; } = [];
 }
 
@@ -24,5 +25,7 @@ public class UpdateDeliveryMethodRequest
 {
     public bool IsEnabled { get; set; }
     public string Settings { get; set; } = "{}";
+    /// <summary>null keeps the stored key, an empty string removes it.</summary>
+    public string? ApiKey { get; set; }
     public List<DeliveryCheckoutFieldDto> CheckoutFields { get; set; } = [];
 }

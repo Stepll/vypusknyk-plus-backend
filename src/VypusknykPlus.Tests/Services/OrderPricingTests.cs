@@ -127,4 +127,50 @@ public class OrderPricingTests : IDisposable
             Assert.Empty(_db.Orders);
         }
     }
+
+    [Fact]
+    public async Task CreateOrder_ForNewGuest_WorksWithAuditLog()
+    {
+        var database = Guid.NewGuid().ToString();
+        AppDbContext Open()
+        {
+            var admin = new Mock<ICurrentAdminProvider>();
+            admin.Setup(a => a.GetCurrent()).Returns((null, "Система"));
+            return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(database).AddInterceptors(new AuditInterceptor(admin.Object)).Options);
+        }
+
+        using (var seed = Open())
+        {
+            seed.Products.Add(new Product { Id = 1, Name = "Стрічка", Price = 48, Category = new ProductCategory { Id = 1, Name = "Стрічки" } });
+            seed.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "НП", Slug = "nova-poshta", IsEnabled = true });
+            seed.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "Накладний", Slug = "cod", IsEnabled = true });
+            seed.OrderStatuses.Add(new OrderStatus { Id = 1, Name = "Прийнято" });
+            await seed.SaveChangesAsync();
+        }
+
+        var warehouse = Guid.NewGuid();
+        using (var db = Open())
+        {
+            var promotions = new Mock<IPromotionService>();
+            promotions.Setup(p => p.CalculateDiscountAsync(It.IsAny<decimal>(), It.IsAny<long?>(), It.IsAny<long?>(), It.IsAny<List<CartItemForDiscount>>()))
+                .ReturnsAsync((decimal total, long? _, long? _, List<CartItemForDiscount> _) => new CalculateDiscountResponse { FinalTotal = total });
+            var settings = new Mock<IAppSettingsService>();
+            settings.Setup(s => s.GetPublicAsync()).ReturnsAsync([]);
+            await new OrderService(db, new OrderPricingService(db), new Mock<ILogger<OrderService>>().Object,
+                new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object).CreateAsync(null, new CreateOrderRequest
+            {
+                Items = [new() { ProductId = 1, Name = "Стрічка", Qty = 2, Price = 48 }],
+                Delivery = new() { Method = "nova-poshta", City = "Київ", Warehouse = "№1", CityRef = Guid.NewGuid(), WarehouseRef = warehouse },
+                Recipient = new() { FullName = "Гість", Phone = "+380501112233" },
+                Payment = "cod",
+                GuestToken = "guest",
+            });
+        }
+
+        using var check = Open();
+        Assert.Equal(warehouse.ToString(), (await check.Orders.SingleAsync()).Delivery.WarehouseRef);
+        Assert.Single(check.DeliveryMethods);
+        Assert.Equal(1, await check.AuditLogs.CountAsync(l => l.EntityType == nameof(Order)));
+    }
 }

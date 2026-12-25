@@ -1,0 +1,18 @@
+using Microsoft.AspNetCore.Mvc;
+using VypusknykPlus.Application.Services;
+
+namespace VypusknykPlus.Api.Controllers;
+
+/// <summary>City and branch search for the checkout. The Nova Poshta key stays on the server.</summary>
+[ApiController]
+[Route("api/v1/nova-poshta")]
+public class NovaPoshtaController(INovaPoshtaService novaPoshta) : ControllerBase
+{
+    [HttpGet("cities")]
+    public async Task<ActionResult<List<NovaPoshtaCity>>> Cities([FromQuery] string? search, CancellationToken ct) =>
+        Ok(await novaPoshta.SearchCitiesAsync(search ?? "", ct));
+
+    [HttpGet("cities/{settlementRef:guid}/warehouses")]
+    public async Task<ActionResult<List<NovaPoshtaWarehouse>>> Warehouses(Guid settlementRef, [FromQuery] string? search, CancellationToken ct) =>
+        Ok(await novaPoshta.SearchWarehousesAsync(settlementRef, search, ct));
+}

@@ -19,6 +19,9 @@ public class CreateOrderDeliveryRequest
     public string Method { get; set; } = string.Empty;
     public string? City { get; set; }
     public string? Warehouse { get; set; }
+    /// <summary>Nova Poshta codes of the chosen city and branch; empty when typed by hand.</summary>
+    public Guid? CityRef { get; set; }
+    public Guid? WarehouseRef { get; set; }
     public string? PostalCode { get; set; }
 }
 

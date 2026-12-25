@@ -35,7 +35,7 @@ public class DeliveryMethodsController : ControllerBase
                 Name = m.Name,
                 Slug = m.Slug,
                 IsEnabled = m.IsEnabled,
-                Settings = m.Settings,
+                Settings = "{}", // internal: may hold the carrier API key
                 CheckoutFields = fields,
             };
         }).ToList());

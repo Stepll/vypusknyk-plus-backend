@@ -34,6 +34,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         {
             d.Property(x => x.City).HasMaxLength(200);
             d.Property(x => x.Warehouse).HasMaxLength(200);
+            d.Property(x => x.CityRef).HasMaxLength(36);
+            d.Property(x => x.WarehouseRef).HasMaxLength(36);
             d.Property(x => x.PostalCode).HasMaxLength(10);
         });
 
