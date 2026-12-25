@@ -31,6 +31,9 @@ public class ChatService : IChatService
         return conversation;
     }
 
+    public Task<bool> IsOwnerAsync(long conversationId, long userId) =>
+        _db.ChatConversations.AnyAsync(c => c.Id == conversationId && c.UserId == userId);
+
     public async Task<List<ChatConversationListItem>> GetConversationsAsync()
     {
         var conversations = await _db.ChatConversations

@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.suppliers", ReadAlso = ["deliveries"])]
 [Route("api/v1/admin/suppliers")]
 public class AdminSuppliersController(IDeliveryService deliveries) : ControllerBase
 {

@@ -58,6 +58,7 @@ builder.Services.AddScoped<ValidationActionFilter>();
 // --- Controllers + JSON ---
 builder.Services.AddControllers(options =>
     {
+        options.Filters.Add<AdminPageFilter>();
         options.Filters.Add<ValidationActionFilter>();
     })
     .AddJsonOptions(options =>
@@ -112,6 +113,11 @@ builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IPromotionService, PromotionService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IAppSettingsService, AppSettingsService>();
+
+builder.Services.AddScoped<IAdminAccessService, AdminAccessService>();
+builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
+builder.Services.AddScoped<IUserCartService, UserCartService>();
+builder.Services.AddSingleton<IBackgroundTaskRunner, BackgroundTaskRunner>();
 
 // --- SignalR ---
 builder.Services.AddSignalR();

@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("warehouse", ReadAlso = ["deliveries"])]
 [Route("api/v1/admin/warehouse")]
 public class AdminWarehouseController(IWarehouseService warehouse) : ControllerBase
 {

@@ -3,17 +3,27 @@ using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Services;
+using System.Security.Claims;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("admins", ReadAlso = ["history"])]
 [Route("api/v1/admin/admins")]
 public class AdminAdminsController : ControllerBase
 {
     private readonly IAdminService _admin;
+    private readonly IAdminAccessService _access;
 
-    public AdminAdminsController(IAdminService admin) => _admin = admin;
+    public AdminAdminsController(IAdminService admin, IAdminAccessService access)
+    {
+        _admin = admin;
+        _access = access;
+    }
+
+    private long CurrentAdminId => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminAdminResponse>>> GetAll(
@@ -24,6 +34,7 @@ public class AdminAdminsController : ControllerBase
     }
 
     [HttpGet("{id:long}")]
+    [AdminPage("admins", ReadAlso = ["history"], AllowSelf = true)]
     public async Task<ActionResult<AdminAdminDetailResponse>> GetById(long id)
     {
         var admin = await _admin.GetAdminDetailAsync(id);
@@ -33,6 +44,7 @@ public class AdminAdminsController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<AdminAdminDetailResponse>> Create([FromBody] CreateAdminRequest request)
     {
+        await _access.EnsureCanAssignRoleAsync(CurrentAdminId, request.RoleId);
         var admin = await _admin.CreateAdminAsync(request);
         return Created(string.Empty, admin);
     }
@@ -40,13 +52,16 @@ public class AdminAdminsController : ControllerBase
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {
+        await _access.EnsureCanDeleteAdminAsync(CurrentAdminId, id);
         await _admin.DeleteAdminAsync(id);
         return NoContent();
     }
 
     [HttpPatch("{id:long}/password")]
+    [AdminPage("admins", AllowSelf = true)]
     public async Task<IActionResult> ChangePassword(long id, [FromBody] ChangeAdminPasswordRequest request)
     {
+        await _access.EnsureCanChangePasswordAsync(CurrentAdminId, id);
         await _admin.ChangeAdminPasswordAsync(id, request.NewPassword);
         return NoContent();
     }
@@ -54,6 +69,7 @@ public class AdminAdminsController : ControllerBase
     [HttpPatch("{id:long}/role")]
     public async Task<ActionResult<AdminAdminDetailResponse>> ChangeRole(long id, [FromBody] ChangeAdminRoleRequest request)
     {
+        await _access.EnsureCanChangeRoleOfAdminAsync(CurrentAdminId);
         var admin = await _admin.ChangeAdminRoleAsync(id, request.RoleId);
         return Ok(admin);
     }

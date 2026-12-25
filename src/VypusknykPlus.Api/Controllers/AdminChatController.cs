@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("chats")]
 [Route("api/v1/admin/chats")]
 public class AdminChatController : ControllerBase
 {

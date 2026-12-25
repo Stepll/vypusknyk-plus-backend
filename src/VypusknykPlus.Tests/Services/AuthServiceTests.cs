@@ -36,10 +36,7 @@ public class AuthServiceTests : IDisposable
         _sut = new AuthService(
             _db,
             jwtSettings,
-            new Mock<IEmailService>().Object,
-            new Mock<IOrderService>().Object,
-            new Mock<INotificationService>().Object,
-            new Mock<ITaskService>().Object,
+            new Mock<IBackgroundTaskRunner>().Object,
             new Mock<IServiceScopeFactory>().Object,
             new Mock<ILogger<AuthService>>().Object
         );

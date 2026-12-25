@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using VypusknykPlus.Application.DTOs.Notifications;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/notification-triggers")]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.notifications")]
 public class AdminNotificationTriggersController : ControllerBase
 {
     private readonly INotificationService _notifications;

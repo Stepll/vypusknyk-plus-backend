@@ -490,6 +490,17 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - **Email activation**: надсилається автоматично при `RegisterAsync` (fire-and-forget). Токен — таблиця `EmailVerificationTokens`, старі токени інвалідуються при повторній відправці. Термін дії 24 год.
 - **SVG upload**: `IImageService.UploadAsync(objectKey, stream, "image/svg+xml")`. Емблеми зберігаються під ключами `emblems/{id}-left.svg` / `emblems/{id}-right.svg`.
 
+## Безпека та ціни
+
+- **Права адмінів**: кожен адмін-контролер або метод має `[AdminPage("ключ")]` чи `[AnyAdmin]` (`Api/Infrastructure/AdminPageAccess.cs`). Без атрибута доступ має лише SuperAdmin; тест `AdminAccessTests` падає, якщо атрибут забули. `ReadAlso` відкриває тільки GET. Права читаються з БД на кожен запит, а не з JWT.
+- **Ціни**: рахує лише `OrderPricingService`. Замовлення з ціною, що не збігається, отримує 400. Константи продубльовані на фронті (`CartStore.ts`, `RibbonConstructor.tsx`, `badgeData.ts`, `certificateData.ts`): міняти разом.
+- `POST /api/v1/orders/quote`: актуальні ціни для товарів кошика.
+- `GET/PUT /api/v1/cart/state`: кошик юзера між пристроями (таблиця `UserCarts`, jsonb).
+- `OrderItems.BadgeCustomization` / `CertificateCustomization` (jsonb): дизайн значка чи грамоти в замовленні.
+- **Фонові задачі**: `IBackgroundTaskRunner.Run(назва, sp => ...)`, власний scope і лог помилок. Голий `Task.Run` не використовувати.
+- **ChatHub**: клієнт має доступ лише до власної розмови, адмін лише з правом `chats`.
+- **Міграції**: написана вручну міграція без `[DbContext]` + `[Migration]` мовчки пропускається EF.
+
 ## Конфігурація
 
 - **БД** (dev): `Host=localhost;Port=5432;Database=vypusknyk_plus;Username=postgres;Password=postgres`
@@ -512,7 +523,7 @@ cd src/VypusknykPlus.Api
 dotnet ef migrations add <Name> --project ../VypusknykPlus.Application
 dotnet ef database update --project ../VypusknykPlus.Application
 
-# Docker (prod)
+# Docker (prod) — вручну, лише якщо GitHub Actions недоступний
 docker buildx build --platform linux/amd64 -t stepll/vypusknyk-plus:latest --push .
 # На сервері:
 cd ~/vypusknyk-plus/prod && docker compose pull && docker compose up -d
@@ -520,6 +531,8 @@ docker logs prod-api-1 --tail 50
 ```
 
 ## Деплой
+
+**Автоматично:** push у `main` запускає GitHub Actions (`.github/workflows/deploy.yml`): тести → Docker Hub → SSH на сервер → `docker compose` для `api`. Push у `staging` так само оновлює staging. Гілки лише проходять CI, тому ризиковані зміни роби в гілці.
 
 - Сервер: `vmi3229320` (IP: `75.119.152.4`), Contabo VPS
 - Docker Compose: api + db (PostgreSQL) + minio

@@ -4,12 +4,14 @@ using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/ribbon-print-colors")]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.colors", ReadAny = true)]
 public class AdminRibbonPrintColorsController : ControllerBase
 {
     private readonly AppDbContext _db;

@@ -12,10 +12,12 @@ namespace VypusknykPlus.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly IOrderService _orderService;
+    private readonly IOrderPricingService _pricing;
 
-    public OrdersController(IOrderService orderService)
+    public OrdersController(IOrderService orderService, IOrderPricingService pricing)
     {
         _orderService = orderService;
+        _pricing = pricing;
     }
 
     private long GetUserId() => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -28,6 +30,18 @@ public class OrdersController : ControllerBase
         long? userId = User.Identity?.IsAuthenticated == true ? GetUserId() : null;
         var response = await _orderService.CreateAsync(userId, request);
         return Created(string.Empty, response);
+    }
+
+    /// <summary>Current prices for cart items, in the same order.</summary>
+    [HttpPost("quote")]
+    [AllowAnonymous]
+    public async Task<ActionResult<List<QuoteItemResponse>>> Quote([FromBody] QuoteRequest request)
+    {
+        if (request.Items.Count > 200 || request.Items.Any(i => i.Qty is < 1 or > 100_000))
+            return BadRequest(new { message = "Некоректний вміст кошика" });
+
+        var priced = await _pricing.PriceAsync(request.Items);
+        return Ok(priced.Select(p => new QuoteItemResponse { BasePrice = p.BasePrice, LineTotal = p.LineTotal, Error = p.Error }));
     }
 
     [HttpGet]

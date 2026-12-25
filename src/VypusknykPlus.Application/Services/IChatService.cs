@@ -6,6 +6,7 @@ namespace VypusknykPlus.Application.Services;
 public interface IChatService
 {
     Task<ChatConversation> GetOrCreateConversationAsync(long userId);
+    Task<bool> IsOwnerAsync(long conversationId, long userId);
     Task<List<ChatConversationListItem>> GetConversationsAsync();
     Task<ChatConversationListItem> GetConversationSummaryAsync(long conversationId);
     Task<List<ChatMessageDto>> GetMessagesAsync(long conversationId);

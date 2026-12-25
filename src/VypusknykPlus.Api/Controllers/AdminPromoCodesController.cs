@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs.Promotions;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.promotions")]
 [Route("api/v1/admin/promo-codes")]
 public class AdminPromoCodesController(IPromotionService promotions) : ControllerBase
 {

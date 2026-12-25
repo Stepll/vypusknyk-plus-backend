@@ -1,3 +1,4 @@
+using VypusknykPlus.Api.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs.AppSettings;
@@ -17,6 +18,7 @@ public class AppSettingsController(IAppSettingsService appSettings) : Controller
 
     [HttpGet("api/v1/admin/settings")]
     [Authorize(Roles = "Admin")]
+    [AdminPage("settings.app")]
     public async Task<ActionResult<List<AppSettingResponse>>> GetAll()
     {
         var result = await appSettings.GetAllAsync();
@@ -25,6 +27,7 @@ public class AppSettingsController(IAppSettingsService appSettings) : Controller
 
     [HttpPut("api/v1/admin/settings")]
     [Authorize(Roles = "Admin")]
+    [AdminPage("settings.app")]
     public async Task<IActionResult> UpdateMany([FromBody] List<UpdateAppSettingRequest> updates)
     {
         await appSettings.UpdateManyAsync(updates);

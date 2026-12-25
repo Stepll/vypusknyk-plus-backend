@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 using VypusknykPlus.Application.DTOs.Cart;
 using VypusknykPlus.Application.Services;
 
@@ -12,13 +13,27 @@ namespace VypusknykPlus.Api.Controllers;
 public class CartController : ControllerBase
 {
     private readonly ICartService _cartService;
+    private readonly IUserCartService _userCart;
 
-    public CartController(ICartService cartService)
+    public CartController(ICartService cartService, IUserCartService userCart)
     {
         _cartService = cartService;
+        _userCart = userCart;
     }
 
     private long GetUserId() => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+    /// <summary>Whole storefront cart, synced between the customer's devices.</summary>
+    [HttpGet("state")]
+    public async Task<ActionResult<JsonElement>> GetState() => Ok(await _userCart.GetAsync(GetUserId()));
+
+    [HttpPut("state")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> SaveState([FromBody] JsonElement items)
+    {
+        await _userCart.SaveAsync(GetUserId(), items);
+        return NoContent();
+    }
 
     [HttpGet]
     public async Task<ActionResult<List<CartItemResponse>>> GetCart()

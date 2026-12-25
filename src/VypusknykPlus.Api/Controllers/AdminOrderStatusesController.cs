@@ -4,11 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.order-statuses", ReadAny = true)]
 [Route("api/v1/admin/order-statuses")]
 public class AdminOrderStatusesController : ControllerBase
 {

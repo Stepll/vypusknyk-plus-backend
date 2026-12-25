@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Orders;
@@ -11,21 +12,19 @@ namespace VypusknykPlus.Application.Services;
 public class OrderService : IOrderService
 {
     private readonly AppDbContext _db;
-    private readonly IEmailService _email;
+    private readonly IOrderPricingService _pricing;
     private readonly ILogger<OrderService> _logger;
-    private readonly INotificationService _notifications;
+    private readonly IBackgroundTaskRunner _background;
     private readonly IPromotionService _promotions;
-    private readonly ITaskService _tasks;
     private readonly IAppSettingsService _appSettings;
 
-    public OrderService(AppDbContext db, IEmailService email, ILogger<OrderService> logger, INotificationService notifications, IPromotionService promotions, ITaskService tasks, IAppSettingsService appSettings)
+    public OrderService(AppDbContext db, IOrderPricingService pricing, ILogger<OrderService> logger, IBackgroundTaskRunner background, IPromotionService promotions, IAppSettingsService appSettings)
     {
         _db = db;
-        _email = email;
+        _pricing = pricing;
         _logger = logger;
-        _notifications = notifications;
+        _background = background;
         _promotions = promotions;
-        _tasks = tasks;
         _appSettings = appSettings;
     }
 
@@ -38,6 +37,17 @@ public class OrderService : IOrderService
         var paymentMethod = await _db.PaymentMethods
             .FirstOrDefaultAsync(pm => pm.Slug == request.Payment.ToLower() && pm.IsEnabled)
             ?? throw new ArgumentException("Невідомий або неактивний метод оплати");
+
+        var priced = await _pricing.PriceAsync(request.Items);
+        for (var n = 0; n < priced.Count; n++)
+        {
+            var item = request.Items[n];
+            if (priced[n].Error is { } error)
+                throw new ArgumentException($"«{item.Name}»: {error}");
+            // The customer must pay exactly what they saw; a stale cart is refreshed via /orders/quote
+            if (Math.Abs(item.Price - priced[n].LineTotal / item.Qty) > 0.01m)
+                throw new ArgumentException("Ціни в кошику застаріли. Оновіть сторінку та перевірте суму замовлення");
+        }
 
         var productIds = request.Items
             .Where(i => i.ProductId.HasValue)
@@ -53,24 +63,26 @@ public class OrderService : IOrderService
                 .ToDictionaryAsync(p => p.Id, p => p.Category.Name)
             : new Dictionary<long, string>();
 
-        var orderItems = request.Items.Select(i => new OrderItem
+        var orderItems = request.Items.Select((i, n) => new OrderItem
         {
             Name = i.Name,
             Quantity = i.Qty,
-            Price = i.Price,
+            Price = Math.Round(priced[n].LineTotal / i.Qty, 2),
             NamesData = i.NamesData,
             RibbonCustomization = i.RibbonCustomization,
+            BadgeCustomization = i.BadgeCustomization,
+            CertificateCustomization = i.CertificateCustomization,
             ProductCategory = i.ProductId.HasValue && productCategories.TryGetValue(i.ProductId.Value, out var cat) ? cat : null,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         }).ToList();
 
-        var originalTotal = orderItems.Sum(i => i.Quantity * i.Price);
-        var cartItems = request.Items.Select(i => new CartItemForDiscount
+        var originalTotal = priced.Sum(p => p.LineTotal);
+        var cartItems = request.Items.Select((i, n) => new CartItemForDiscount
         {
             ProductId = i.ProductId.HasValue ? (long)i.ProductId.Value : null,
             Qty = i.Qty,
-            UnitPrice = i.Price
+            UnitPrice = priced[n].LineTotal / i.Qty
         }).ToList();
 
         if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
@@ -134,11 +146,12 @@ public class OrderService : IOrderService
         if (userId.HasValue)
         {
             var capturedUserId = userId.Value;
-            _ = _tasks.CheckAndAwardAsync(capturedUserId, new TaskTrigger
-            {
-                IsOrderPlaced = true,
-                OrderAmount = total,
-            }).ContinueWith(t => _logger.LogError(t.Exception, "Task check failed after order"), TaskContinuationOptions.OnlyOnFaulted);
+            _ = _background.Run("task check after order", sp => sp.GetRequiredService<ITaskService>()
+                .CheckAndAwardAsync(capturedUserId, new TaskTrigger
+                {
+                    IsOrderPlaced = true,
+                    OrderAmount = total,
+                }));
         }
 
         var notifContext = new Dictionary<string, string>
@@ -154,8 +167,9 @@ public class OrderService : IOrderService
             ["paymentMethod"] = paymentMethod.Name,
             ["comment"] = request.Comment ?? "",
         };
-        _ = _notifications.OnNewOrderAsync(order.Id, order.OrderNumber, notifContext)
-            .ContinueWith(t => { }, TaskContinuationOptions.OnlyOnFaulted);
+        var (orderId, orderNumber) = (order.Id, order.OrderNumber);
+        _ = _background.Run("new order notification", sp => sp.GetRequiredService<INotificationService>()
+            .OnNewOrderAsync(orderId, orderNumber, notifContext));
 
         var toEmail = request.Email;
         if (string.IsNullOrEmpty(toEmail) && userId.HasValue)
@@ -166,9 +180,8 @@ public class OrderService : IOrderService
 
         if (!string.IsNullOrEmpty(toEmail))
         {
-            _ = _email.SendOrderConfirmationEmailAsync(toEmail, request.Recipient.FullName, order.OrderNumber, total)
-                .ContinueWith(t => _logger.LogError(t.Exception, "Failed to send order confirmation email for {OrderNumber}", order.OrderNumber),
-                    TaskContinuationOptions.OnlyOnFaulted);
+            _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<IEmailService>()
+                .SendOrderConfirmationEmailAsync(toEmail, request.Recipient.FullName, orderNumber, total));
         }
 
         return MapToResponse(order);

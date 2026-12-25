@@ -10,6 +10,8 @@ public class CreateOrderItemRequest
     public decimal Price { get; set; }
     public NamesData? NamesData { get; set; }
     public RibbonCustomization? RibbonCustomization { get; set; }
+    public BadgeCustomization? BadgeCustomization { get; set; }
+    public CertificateCustomization? CertificateCustomization { get; set; }
 }
 
 public class CreateOrderDeliveryRequest

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Application.Data;
@@ -13,14 +14,14 @@ public class AdminService : IAdminService
     private readonly AppDbContext _db;
     private readonly IImageService _imageService;
     private readonly IEmailService _emailService;
-    private readonly INotificationService _notifications;
+    private readonly IBackgroundTaskRunner _background;
 
-    public AdminService(AppDbContext db, IImageService imageService, IEmailService emailService, INotificationService notifications)
+    public AdminService(AppDbContext db, IImageService imageService, IEmailService emailService, IBackgroundTaskRunner background)
     {
         _db = db;
         _imageService = imageService;
         _emailService = emailService;
-        _notifications = notifications;
+        _background = background;
     }
 
     public async Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status)
@@ -104,8 +105,9 @@ public class AdminService : IAdminService
             ["adminName"] = adminName ?? "",
         };
 
-        _ = _notifications.OnOrderStatusChangedAsync(order.Id, order.OrderNumber, orderStatus.Name, context)
-            .ContinueWith(t => { }, TaskContinuationOptions.OnlyOnFaulted);
+        var (orderId, orderNumber, statusName) = (order.Id, order.OrderNumber, orderStatus.Name);
+        _ = _background.Run("order status notification", sp => sp.GetRequiredService<INotificationService>()
+            .OnOrderStatusChangedAsync(orderId, orderNumber, statusName, context));
     }
 
     public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize)
@@ -748,6 +750,8 @@ public class AdminService : IAdminService
             Price = i.Price,
             NamesData = i.NamesData,
             RibbonCustomization = i.RibbonCustomization,
+            BadgeCustomization = i.BadgeCustomization,
+            CertificateCustomization = i.CertificateCustomization,
         }).ToList(),
 
         PromotionDiscount = o.PromotionDiscount,

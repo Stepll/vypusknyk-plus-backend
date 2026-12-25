@@ -3,11 +3,13 @@ using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("users")]
 [Route("api/v1/admin/users")]
 public class AdminUsersController : ControllerBase
 {

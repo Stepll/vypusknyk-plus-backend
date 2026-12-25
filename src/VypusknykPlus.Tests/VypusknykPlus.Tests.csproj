@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\VypusknykPlus.Api\VypusknykPlus.Api.csproj" />
     <ProjectReference Include="..\VypusknykPlus.Application\VypusknykPlus.Application.csproj" />
   </ItemGroup>
 

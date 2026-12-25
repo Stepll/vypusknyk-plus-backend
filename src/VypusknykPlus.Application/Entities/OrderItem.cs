@@ -10,6 +10,8 @@ public class OrderItem : BaseEntity
 
     public NamesData? NamesData { get; set; }
     public RibbonCustomization? RibbonCustomization { get; set; }
+    public BadgeCustomization? BadgeCustomization { get; set; }
+    public CertificateCustomization? CertificateCustomization { get; set; }
 
     public string? ProductCategory { get; set; }
 

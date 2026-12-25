@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Application.DTOs;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Services.AuditLogs;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/audit-logs")]
 [Authorize(Roles = "Admin")]
+[AdminPage("history")]
 public class AdminAuditLogsController : ControllerBase
 {
     private readonly IAuditLogService _auditLogs;

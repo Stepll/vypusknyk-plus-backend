@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using VypusknykPlus.Application.Services;
 
 namespace VypusknykPlus.Api.Middleware;
 
@@ -35,6 +36,7 @@ public class ExceptionHandlingMiddleware
         {
             ArgumentException => HttpStatusCode.BadRequest,
             KeyNotFoundException => HttpStatusCode.NotFound,
+            ForbiddenException => HttpStatusCode.Forbidden,
             UnauthorizedAccessException => HttpStatusCode.Unauthorized,
             _ => HttpStatusCode.InternalServerError
         };
@@ -42,7 +44,8 @@ public class ExceptionHandlingMiddleware
         var response = new
         {
             status = (int)statusCode,
-            message = _env.IsDevelopment() ? exception.Message : "An unexpected error occurred.",
+            // 4xx messages are written by us for the user; 5xx details stay hidden in production
+            message = _env.IsDevelopment() || statusCode != HttpStatusCode.InternalServerError ? exception.Message : "An unexpected error occurred.",
             stackTrace = _env.IsDevelopment() ? exception.StackTrace : null
         };
 

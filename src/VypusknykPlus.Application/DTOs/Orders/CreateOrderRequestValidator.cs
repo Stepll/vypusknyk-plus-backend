@@ -15,7 +15,8 @@ public class CreateOrderItemRequestValidator : AbstractValidator<CreateOrderItem
             .MaximumLength(200);
 
         RuleFor(x => x.Qty)
-            .GreaterThan(0).WithMessage("Кількість має бути більше 0");
+            .GreaterThan(0).WithMessage("Кількість має бути більше 0")
+            .LessThanOrEqualTo(100_000).WithMessage("Завелика кількість");
 
         RuleFor(x => x.Price)
             .GreaterThan(0).WithMessage("Ціна має бути більше 0");

@@ -40,6 +40,14 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
             rc.Property(x => x.DesignName).HasMaxLength(200);
         });
 
+        builder.OwnsOne(oi => oi.BadgeCustomization, bc =>
+        {
+            bc.ToJson();
+            bc.OwnsOne(x => x.PhotoTransform);
+        });
+
+        builder.OwnsOne(oi => oi.CertificateCustomization, cc => cc.ToJson());
+
         builder.HasOne(oi => oi.Order)
             .WithMany(o => o.Items)
             .HasForeignKey(oi => oi.OrderId)

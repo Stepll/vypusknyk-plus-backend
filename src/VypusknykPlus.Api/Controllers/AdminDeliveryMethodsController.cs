@@ -5,11 +5,13 @@ using System.Text.Json;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.delivery-methods", ReadAny = true)]
 [Route("api/v1/admin/delivery-methods")]
 public class AdminDeliveryMethodsController : ControllerBase
 {

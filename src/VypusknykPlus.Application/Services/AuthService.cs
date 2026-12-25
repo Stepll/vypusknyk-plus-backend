@@ -20,21 +20,15 @@ public class AuthService : IAuthService
 {
     private readonly AppDbContext _db;
     private readonly JwtSettings _jwt;
-    private readonly IEmailService _emailService;
-    private readonly IOrderService _orderService;
-    private readonly INotificationService _notifications;
-    private readonly ITaskService _tasks;
+    private readonly IBackgroundTaskRunner _background;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AuthService> _logger;
 
-    public AuthService(AppDbContext db, IOptions<JwtSettings> jwt, IEmailService emailService, IOrderService orderService, INotificationService notifications, ITaskService tasks, IServiceScopeFactory scopeFactory, ILogger<AuthService> logger)
+    public AuthService(AppDbContext db, IOptions<JwtSettings> jwt, IBackgroundTaskRunner background, IServiceScopeFactory scopeFactory, ILogger<AuthService> logger)
     {
         _db = db;
         _jwt = jwt.Value;
-        _emailService = emailService;
-        _orderService = orderService;
-        _notifications = notifications;
-        _tasks = tasks;
+        _background = background;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
@@ -50,9 +44,8 @@ public class AuthService : IAuthService
 
         var loginEmail = user.Email!;
         var loginId = user.Id;
-        _ = ClaimGuestOrdersInBackgroundAsync(loginId, loginEmail)
-            .ContinueWith(t => _logger.LogError(t.Exception, "Failed to claim guest orders for {Email}", loginEmail),
-                TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
+            .ClaimGuestOrdersAsync(loginId, loginEmail, null));
 
         return await ToAuthResponse(user);
     }
@@ -99,13 +92,10 @@ public class AuthService : IAuthService
         var capturedEmail = user.Email!;
         var capturedFullName = user.FullName;
 
-        _ = ClaimGuestOrdersInBackgroundAsync(capturedId, capturedEmail)
-            .ContinueWith(t => _logger.LogError(t.Exception, "Failed to claim guest orders for {Email}", capturedEmail),
-                TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
+            .ClaimGuestOrdersAsync(capturedId, capturedEmail, null));
 
-        _ = SendActivationEmailInBackgroundAsync(capturedId, capturedEmail, capturedFullName)
-            .ContinueWith(t => _logger.LogError(t.Exception, "Failed to send activation email to {Email}", capturedEmail),
-                TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("activation email", sp => SendActivationEmailAsync(sp, capturedId, capturedEmail, capturedFullName));
 
         var notifContext = new Dictionary<string, string>
         {
@@ -114,27 +104,25 @@ public class AuthService : IAuthService
             ["phone"] = request.Phone ?? "",
             ["registrationDate"] = DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm"),
         };
-        _ = _notifications.OnNewUserAsync(capturedId, notifContext)
-            .ContinueWith(t => { }, TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>()
+            .OnNewUserAsync(capturedId, notifContext));
 
-        _ = _tasks.CheckAndAwardAsync(capturedId, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true })
-            .ContinueWith(t => _logger.LogError(t.Exception, "Task check failed after registration"), TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
+            .CheckAndAwardAsync(capturedId, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true }));
 
         return await ToAuthResponse(user);
     }
 
-    private async Task ClaimGuestOrdersInBackgroundAsync(long userId, string email)
+    private async Task SendActivationEmailInNewScopeAsync(long userId, string email, string fullName)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
-        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
-        await orderService.ClaimGuestOrdersAsync(userId, email, null);
+        await SendActivationEmailAsync(scope.ServiceProvider, userId, email, fullName);
     }
 
-    private async Task SendActivationEmailInBackgroundAsync(long userId, string email, string fullName)
+    private static async Task SendActivationEmailAsync(IServiceProvider services, long userId, string email, string fullName)
     {
-        await using var scope = _scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
+        var db = services.GetRequiredService<AppDbContext>();
+        var emailService = services.GetRequiredService<IEmailService>();
 
         var oldTokens = await db.EmailVerificationTokens
             .Where(t => t.UserId == userId && !t.IsUsed)
@@ -159,14 +147,14 @@ public class AuthService : IAuthService
     public async Task SendActivationEmailForUserAsync(User user)
     {
         if (user.Email is null) return;
-        await SendActivationEmailInBackgroundAsync(user.Id, user.Email, user.FullName);
+        await SendActivationEmailInNewScopeAsync(user.Id, user.Email, user.FullName);
     }
 
     public async Task ResendActivationEmailAsync(long userId)
     {
         var user = await _db.Users.FindAsync(userId);
         if (user is null || user.Email is null) return;
-        await SendActivationEmailInBackgroundAsync(user.Id, user.Email, user.FullName);
+        await SendActivationEmailInNewScopeAsync(user.Id, user.Email, user.FullName);
     }
 
     public async Task VerifyEmailAsync(string token)
@@ -185,8 +173,8 @@ public class AuthService : IAuthService
         await _db.SaveChangesAsync();
 
         var verifiedUserId = verToken.User.Id;
-        _ = _tasks.CheckAndAwardAsync(verifiedUserId, new TaskTrigger { IsEmailVerified = true })
-            .ContinueWith(t => _logger.LogError(t.Exception, "Task check failed after email verification"), TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
+            .CheckAndAwardAsync(verifiedUserId, new TaskTrigger { IsEmailVerified = true }));
 
         _logger.LogInformation("Email verified for user {Email}", verToken.User.Email);
     }
@@ -231,8 +219,8 @@ public class AuthService : IAuthService
 
         await _db.SaveChangesAsync();
 
-        _ = _tasks.CheckAndAwardAsync(userId, new TaskTrigger { IsProfileUpdated = true })
-            .ContinueWith(t => _logger.LogError(t.Exception, "Task check failed after profile update"), TaskContinuationOptions.OnlyOnFaulted);
+        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
+            .CheckAndAwardAsync(userId, new TaskTrigger { IsProfileUpdated = true }));
 
         return await ToAuthResponse(user);
     }
@@ -292,7 +280,10 @@ public class AuthService : IAuthService
         _db.PasswordResetTokens.Add(resetToken);
         await _db.SaveChangesAsync();
 
-        await _emailService.SendPasswordResetEmailAsync(user.Email!, user.FullName, resetToken.Token);
+        // In the background: a mail failure or delay in the response would reveal that the account exists
+        var (email, fullName, token) = (user.Email!, user.FullName, resetToken.Token);
+        _ = _background.Run("password reset email", sp => sp.GetRequiredService<IEmailService>()
+            .SendPasswordResetEmailAsync(email, fullName, token));
 
         _logger.LogInformation("Password reset token created for user {Email}", user.Email);
     }
@@ -404,9 +395,8 @@ public class AuthService : IAuthService
                 var capturedEmail = user.Email!;
                 var capturedFullName = user.FullName;
 
-                _ = ClaimGuestOrdersInBackgroundAsync(capturedId, capturedEmail)
-                    .ContinueWith(t => _logger.LogError(t.Exception, "Failed to claim guest orders for {Email}", capturedEmail),
-                        TaskContinuationOptions.OnlyOnFaulted);
+                _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
+            .ClaimGuestOrdersAsync(capturedId, capturedEmail, null));
 
                 var notifContext = new Dictionary<string, string>
                 {
@@ -415,8 +405,8 @@ public class AuthService : IAuthService
                     ["phone"] = "",
                     ["registrationDate"] = DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm"),
                 };
-                _ = _notifications.OnNewUserAsync(capturedId, notifContext)
-                    .ContinueWith(t => { }, TaskContinuationOptions.OnlyOnFaulted);
+                _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>()
+            .OnNewUserAsync(capturedId, notifContext));
 
                 return authResponse;
             }

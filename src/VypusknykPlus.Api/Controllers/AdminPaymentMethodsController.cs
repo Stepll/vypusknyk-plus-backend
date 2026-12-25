@@ -4,11 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Admin")]
+[AdminPage("settings.payment-methods", ReadAny = true)]
 [Route("api/v1/admin/payment-methods")]
 public class AdminPaymentMethodsController : ControllerBase
 {

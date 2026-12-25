@@ -81,6 +81,8 @@ public class AppDbContext : DbContext
     public DbSet<UserTask> UserTasks => Set<UserTask>();
     public DbSet<UserTaskProgress> UserTaskProgresses => Set<UserTaskProgress>();
 
+    public DbSet<UserCart> UserCarts => Set<UserCart>();
+
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -95,6 +97,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SavedDesign>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<SavedBadgeDesign>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<CartItem>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<UserCart>().HasQueryFilter(e => !e.User.IsDeleted);
         modelBuilder.Entity<Product>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Admin>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Supplier>().HasQueryFilter(e => !e.IsDeleted);

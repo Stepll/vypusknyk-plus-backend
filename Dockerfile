@@ -19,6 +19,9 @@ RUN dotnet publish src/VypusknykPlus.Api/VypusknykPlus.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 
+# curl is needed by HEALTHCHECK: the aspnet:8.0 image ships neither curl nor wget
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
 # Non-root user for security
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
@@ -32,6 +35,6 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD wget -qO- http://localhost:8080/healthz || exit 1
+    CMD curl -fsS http://localhost:8080/healthz || exit 1
 
 ENTRYPOINT ["dotnet", "VypusknykPlus.Api.dll"]
