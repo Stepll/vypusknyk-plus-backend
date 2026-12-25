@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
@@ -18,7 +19,8 @@ public interface IWaybillService
 }
 
 public partial class WaybillService(
-    AppDbContext db, INovaPoshtaService novaPoshta, IAdminService admin, ILogger<WaybillService> logger) : IWaybillService
+    AppDbContext db, INovaPoshtaService novaPoshta, IAdminService admin,
+    IBackgroundTaskRunner background, ILogger<WaybillService> logger) : IWaybillService
 {
     private const string ShippedStatus = "Відправлено";
     private const string DeliveredStatus = "Доставлено";
@@ -27,6 +29,7 @@ public partial class WaybillService(
     // Nova Poshta tracking codes
     private static readonly int[] InTransit = [4, 41, 5, 6, 7, 8, 12, 101, 104];
     private static readonly int[] Received = [9, 10, 11, 106];
+    private static readonly int[] Refused = [102, 103, 105];
     private static readonly int[] Removed = [2, 3];
     // 9 is not here: with money on delivery the parcel still changes to 10 and 11
     private static readonly int[] Closed = [2, 11, 102, 103, 105, 106];
@@ -113,14 +116,22 @@ public partial class WaybillService(
         if (waybills.Count == 0) return;
         var statuses = (await novaPoshta.TrackAsync(waybills.Select(w => w.Number).ToList(), ct)).ToDictionary(s => s.Number);
 
+        var refused = new List<OrderWaybill>();
+        var shipped = new List<OrderWaybill>();
         foreach (var w in waybills)
         {
             if (!statuses.TryGetValue(w.Number, out var s)) continue;
             // A new waybill is reported as "not found" until the parcel is handed over
             if (s.Code == 3 && w.StatusCode == 1) continue;
+            if (Refused.Contains(s.Code) && !Refused.Contains(w.StatusCode)) refused.Add(w);
             w.StatusCode = s.Code;
             w.Status = s.Text.Length > 300 ? s.Text[..300] : s.Text;
             w.StatusUpdatedAt = DateTime.UtcNow;
+            if (InTransit.Contains(s.Code) && w.CustomerNotifiedAt is null)
+            {
+                w.CustomerNotifiedAt = DateTime.UtcNow;
+                shipped.Add(w);
+            }
         }
         await db.SaveChangesAsync(ct);
 
@@ -130,6 +141,57 @@ public partial class WaybillService(
                 : InTransit.Contains(w.StatusCode) ? ShippedStatus : null;
             if (target is not null) await AdvanceOrderAsync(w.OrderId, target, ct);
         }
+
+        // After the statuses are saved, so that a mail problem cannot affect tracking
+        foreach (var w in shipped) await NotifyCustomerAsync(w, ct);
+        foreach (var w in refused) await NotifyRefusedAsync(w, ct);
+    }
+
+    private async Task NotifyCustomerAsync(OrderWaybill w, CancellationToken ct)
+    {
+        var order = await db.Orders.AsNoTracking().Include(o => o.User).FirstAsync(o => o.Id == w.OrderId, ct);
+        var email = string.IsNullOrEmpty(order.Email) ? order.User?.Email : order.Email;
+        if (string.IsNullOrEmpty(email))
+        {
+            w.CustomerNotifiedAt = null;
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        var id = w.Id;
+        var parcel = new ParcelEmail(order.Recipient.FullName, order.OrderNumber, w.Number, order.Delivery.City, order.Delivery.Warehouse, w.EstimatedDelivery, w.Afterpayment);
+        _ = background.Run("parcel email", async sp =>
+        {
+            try
+            {
+                await sp.GetRequiredService<IEmailService>().SendParcelEmailAsync(email, parcel);
+            }
+            catch
+            {
+                // The next tracking round tries again
+                var scoped = sp.GetRequiredService<AppDbContext>();
+                var failed = await scoped.OrderWaybills.FirstOrDefaultAsync(x => x.Id == id);
+                if (failed is not null) failed.CustomerNotifiedAt = null;
+                await scoped.SaveChangesAsync();
+                throw;
+            }
+        });
+    }
+
+    private async Task NotifyRefusedAsync(OrderWaybill w, CancellationToken ct)
+    {
+        var order = await db.Orders.AsNoTracking().FirstAsync(o => o.Id == w.OrderId, ct);
+        var context = new Dictionary<string, string>
+        {
+            ["orderNumber"] = order.OrderNumber,
+            ["customerName"] = order.Recipient.FullName,
+            ["customerPhone"] = order.Recipient.Phone,
+            ["total"] = order.Total.ToString("F2"),
+            ["waybillNumber"] = w.Number,
+            ["parcelStatus"] = w.Status,
+        };
+        var orderId = w.OrderId;
+        _ = background.Run("parcel refused notification", sp => sp.GetRequiredService<INotificationService>().OnParcelRefusedAsync(orderId, context));
     }
 
     // Only forward: a status set by hand further along, or a final one, stays
@@ -169,6 +231,7 @@ public partial class WaybillService(
         StatusCode = w.StatusCode,
         Status = w.Status,
         StatusUpdatedAt = w.StatusUpdatedAt,
+        CustomerNotifiedAt = w.CustomerNotifiedAt,
         CreatedAt = w.CreatedAt,
     };
 

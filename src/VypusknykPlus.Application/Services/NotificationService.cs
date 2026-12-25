@@ -13,10 +13,11 @@ public class NotificationService : INotificationService
     {
         ["new_order"] = "Нове замовлення",
         ["order_status_changed"] = "Замовлення змінило статус",
+        ["parcel_refused"] = "Покупець не забрав посилку",
         ["new_user"] = "Нова реєстрація користувача"
     };
 
-    private static readonly string[] AllTriggerTypes = ["new_order", "order_status_changed", "new_user"];
+    private static readonly string[] AllTriggerTypes = ["new_order", "order_status_changed", "parcel_refused", "new_user"];
 
     private readonly AppDbContext _db;
     private readonly INotificationPushService _push;
@@ -69,18 +70,29 @@ public class NotificationService : INotificationService
         await DispatchStatusTriggerAsync($"order_status_changed:{newStatusName}", orderId, context);
     }
 
-    private async Task DispatchStatusTriggerAsync(string triggerType, long orderId, Dictionary<string, string> context)
+    public async Task OnParcelRefusedAsync(long orderId, Dictionary<string, string> context)
+    {
+        context["orderUrl"] = $"{_adminPanelUrl}/orders/{orderId}";
+        var number = context.GetValueOrDefault("orderNumber", "");
+        await DispatchOrderTriggerAsync("parcel_refused", orderId, context,
+            $"Посилку не забрали: замовлення #{number}",
+            $"{context.GetValueOrDefault("customerName")}, {context.GetValueOrDefault("customerPhone")}. ТТН {context.GetValueOrDefault("waybillNumber")}: {context.GetValueOrDefault("parcelStatus")}");
+    }
+
+    private Task DispatchStatusTriggerAsync(string triggerType, long orderId, Dictionary<string, string> context) =>
+        DispatchOrderTriggerAsync(triggerType, orderId, context, "Статус замовлення змінено",
+            $"Замовлення #{context.GetValueOrDefault("orderNumber", "")} → {context.GetValueOrDefault("statusName", "")}");
+
+    private async Task DispatchOrderTriggerAsync(
+        string triggerType, long orderId, Dictionary<string, string> context, string defaultTitle, string defaultBody)
     {
         var config = await _db.NotificationTriggerConfigs.FindAsync(triggerType);
         if (config is null) return;
 
-        var orderNumber = context.GetValueOrDefault("orderNumber", "");
-        var statusName = context.GetValueOrDefault("statusName", "");
-
         var title = ApplyTemplate(config.SystemTitle, context)
-            .OrDefault("Статус замовлення змінено");
+            .OrDefault(defaultTitle);
         var body = ApplyTemplate(config.SystemMessage, context)
-            .OrDefault($"Замовлення #{orderNumber} → {statusName}");
+            .OrDefault(defaultBody);
 
         if (config.SystemEnabled)
         {
@@ -99,7 +111,7 @@ public class NotificationService : INotificationService
         }
 
         if (config.EmailEnabled)
-            await SendEmailsAsync(config, context, title);
+            await SendEmailsAsync(config, context, title, defaultBody);
     }
 
     public async Task OnNewUserAsync(long userId, Dictionary<string, string> context)
@@ -215,13 +227,13 @@ public class NotificationService : INotificationService
         await _db.SaveChangesAsync();
     }
 
-    private async Task SendEmailsAsync(NotificationTriggerConfig config, Dictionary<string, string> context, string fallbackSubject)
+    private async Task SendEmailsAsync(NotificationTriggerConfig config, Dictionary<string, string> context, string fallbackSubject, string? fallbackBody = null)
     {
         var recipients = JsonSerializer.Deserialize<List<string>>(config.EmailRecipients) ?? [];
         if (recipients.Count == 0) return;
 
         var subject = ApplyTemplate(config.EmailSubject, context).OrDefault(fallbackSubject);
-        var bodyText = ApplyTemplate(config.EmailMessage, context).OrDefault(fallbackSubject);
+        var bodyText = ApplyTemplate(config.EmailMessage, context).OrDefault(fallbackBody ?? fallbackSubject);
         var htmlBody = bodyText.Replace("\n", "<br/>");
 
         foreach (var email in recipients)

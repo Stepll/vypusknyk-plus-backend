@@ -15,4 +15,9 @@ public class NovaPoshtaController(INovaPoshtaService novaPoshta) : ControllerBas
     [HttpGet("cities/{settlementRef:guid}/warehouses")]
     public async Task<ActionResult<List<NovaPoshtaWarehouse>>> Warehouses(Guid settlementRef, [FromQuery] string? search, CancellationToken ct) =>
         Ok(await novaPoshta.SearchWarehousesAsync(settlementRef, search, ct));
+
+    [HttpGet("price")]
+    public async Task<ActionResult<NovaPoshtaPrice>> Price(
+        [FromQuery] Guid cityRef, [FromQuery] decimal amount, [FromQuery] bool cod, [FromQuery] bool postomat, CancellationToken ct) =>
+        Ok(await novaPoshta.GetPriceAsync(cityRef, amount, cod, postomat, ct));
 }

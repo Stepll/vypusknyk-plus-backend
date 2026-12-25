@@ -1184,6 +1184,9 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("CustomerNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("DeliveryCost")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");

@@ -9,6 +9,7 @@ public class WaybillResponse
     public int StatusCode { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime? StatusUpdatedAt { get; set; }
+    public DateTime? CustomerNotifiedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

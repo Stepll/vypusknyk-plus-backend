@@ -17,5 +17,7 @@ public class OrderWaybill
     public int StatusCode { get; set; } = 1;
     public string Status { get; set; } = string.Empty;
     public DateTime? StatusUpdatedAt { get; set; }
+    /// <summary>When the buyer was e-mailed the number; null if not yet or if sending failed.</summary>
+    public DateTime? CustomerNotifiedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }

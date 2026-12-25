@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using VypusknykPlus.Application.Data;
@@ -43,6 +44,7 @@ public class WaybillTests
                 "InternetDocument.delete" => """{"success":true,"data":[{"Ref":"doc-1"}]}""",
                 "TrackingDocument.getStatusDocuments" =>
                     $$"""{"success":true,"data":[{"Number":"20450000000001","StatusCode":"{{StatusCode}}","Status":"статус {{StatusCode}}"}]}""",
+                "InternetDocument.getDocumentPrice" => """{"success":true,"data":[{"Cost":96.5,"CostRedelivery":46}]}""",
                 _ => throw new InvalidOperationException(method),
             });
         }
@@ -52,6 +54,21 @@ public class WaybillTests
 
     private readonly FakeNovaPoshta _np = new();
     private readonly Mock<IAdminService> _admin = new();
+    private readonly Mock<IEmailService> _email = new();
+    private readonly Mock<INotificationService> _notifications = new();
+    private readonly InlineRunner _background = new();
+
+    /// <summary>Runs background work at once and, like the real runner, does not pass failures on.</summary>
+    private sealed class InlineRunner : IBackgroundTaskRunner
+    {
+        public IServiceProvider Services { get; set; } = null!;
+
+        public async Task Run(string name, Func<IServiceProvider, Task> work)
+        {
+            try { await work(Services); }
+            catch (InvalidOperationException) { }
+        }
+    }
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     private WaybillService Create(string settings = $$"""{"apiKey":"k",{{Sender}}}""", string slug = "nova-poshta", long statusId = 1)
@@ -61,10 +78,12 @@ public class WaybillTests
             new OrderStatus { Id = 1, Name = "Прийнято", SortOrder = 1 },
             new OrderStatus { Id = 3, Name = "Відправлено", SortOrder = 3 },
             new OrderStatus { Id = 4, Name = "Доставлено", SortOrder = 4, IsFinal = true });
-        _db.Orders.Add(new Order { Id = 7, OrderNumber = "ВП-7", DeliveryMethodId = 1, StatusId = statusId });
+        _db.Orders.Add(new Order { Id = 7, OrderNumber = "ВП-7", Email = "buyer@example.com", DeliveryMethodId = 1, StatusId = statusId });
         _db.SaveChanges();
+        _background.Services = new ServiceCollection()
+            .AddSingleton(_email.Object).AddSingleton(_notifications.Object).AddSingleton(_db).BuildServiceProvider();
         var np = new NovaPoshtaService(new HttpClient(_np), _db, new MemoryCache(new MemoryCacheOptions()));
-        return new WaybillService(_db, np, _admin.Object, NullLogger<WaybillService>.Instance);
+        return new WaybillService(_db, np, _admin.Object, _background, NullLogger<WaybillService>.Instance);
     }
 
     private static CreateWaybillRequest Request(decimal afterpayment = 900) => new()
@@ -177,6 +196,81 @@ public class WaybillTests
         await sut.RefreshAllAsync();
         Assert.Empty(_np.Calls);
     }
+
+    [Fact]
+    public async Task Customer_IsEmailedOnce_WhenParcelIsOnItsWay_AndAgainAfterFailure()
+    {
+        var sut = Create();
+        await sut.CreateAsync(7, Request());
+        await sut.RefreshAllAsync();
+        _email.Verify(e => e.SendParcelEmailAsync(It.IsAny<string>(), It.IsAny<ParcelEmail>()), Times.Never);
+
+        _np.StatusCode = 5;
+        _email.Setup(e => e.SendParcelEmailAsync(It.IsAny<string>(), It.IsAny<ParcelEmail>())).ThrowsAsync(new InvalidOperationException("smtp"));
+        await sut.RefreshAllAsync();
+        Assert.Null((await _db.OrderWaybills.SingleAsync()).CustomerNotifiedAt);
+
+        _email.Reset();
+        await sut.RefreshAllAsync();
+        await sut.RefreshAllAsync();
+        _email.Verify(e => e.SendParcelEmailAsync("buyer@example.com",
+            It.Is<ParcelEmail>(p => p.WaybillNumber == "20450000000001" && p.Afterpayment == 900 && p.OrderNumber == "ВП-7")), Times.Once);
+        Assert.NotNull((await sut.RefreshAsync(7)).CustomerNotifiedAt);
+    }
+
+    [Fact]
+    public async Task Refusal_NotifiesAdminsOnce()
+    {
+        var sut = Create();
+        await sut.CreateAsync(7, Request());
+        _np.StatusCode = 7;
+        await sut.RefreshAllAsync();
+        _notifications.Verify(n => n.OnParcelRefusedAsync(It.IsAny<long>(), It.IsAny<Dictionary<string, string>>()), Times.Never);
+
+        _np.StatusCode = 103;
+        await sut.RefreshAsync(7);
+        _np.StatusCode = 102;
+        await sut.RefreshAsync(7);
+        _notifications.Verify(n => n.OnParcelRefusedAsync(7,
+            It.Is<Dictionary<string, string>>(c => c["waybillNumber"] == "20450000000001" && c["parcelStatus"] == "статус 103")), Times.Once);
+    }
+
+    [Fact]
+    public void ParcelEmail_EscapesCustomerText_AndTellsWhatToPay()
+    {
+        var parcel = new ParcelEmail("<b>Оля</b>", "ВП-7", "204", "Київ", "№1", "28.12.2026", 900);
+        var body = EmailService.ParcelBody(parcel);
+        Assert.DoesNotContain("<b>Оля", body);
+        Assert.Contains("900 грн", body);
+        Assert.Contains("оплачене", EmailService.ParcelBody(parcel with { Afterpayment = 0 }));
+    }
+
+    [Theory]
+    [InlineData("money", true, true)]
+    [InlineData("money", false, false)]
+    [InlineData("control", true, false)]
+    public async Task Price_AsksForTransferFeeOnlyWhenBuyerPaysIt(string mode, bool cod, bool expected)
+    {
+        Create($$"""{"afterpayment":"{{mode}}",{{Sender}}}""");
+        var np = new NovaPoshtaService(new HttpClient(_np), _db, new MemoryCache(new MemoryCacheOptions()));
+        Assert.Equal(96.5m, (await np.GetPriceAsync(Guid.NewGuid(), 1299.5m, cod, postomat: false)).Delivery);
+
+        var sent = _np.Calls["InternetDocument.getDocumentPrice"];
+        Assert.Equal(("city-1", "1300"), (sent.GetProperty("CitySender").GetString(), sent.GetProperty("Cost").GetString()));
+        Assert.Equal(expected, sent.TryGetProperty("RedeliveryCalculate", out _));
+        await Assert.ThrowsAsync<ArgumentException>(() => np.GetPriceAsync(Guid.NewGuid(), 0, cod, false));
+    }
+
+    [Theory]
+    [InlineData(" Київ! ", "київ")]
+    [InlineData("Кам’янка", "кам'янка")]
+    [InlineData("Kиїв", "київ")]
+    [InlineData("Киі\u0308в", "київ")]
+    [InlineData("«Львів»/", "львів")]
+    [InlineData("Івано-Франківськ, обл.", "івано-франківськ, обл.")]
+    [InlineData("Kyiv", "")]
+    [InlineData("!!!", "")]
+    public void CitySearch_IsCleaned(string typed, string expected) => Assert.Equal(expected, NovaPoshtaSearch.City(typed));
 
     [Fact]
     public async Task Delete_OnlyBeforeParcelIsHandedOver()

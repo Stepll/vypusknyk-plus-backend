@@ -14,6 +14,8 @@ public record NovaPoshtaCity(string Ref, string Name);
 public record NovaPoshtaWarehouse(string Ref, string CityRef, string Name);
 
 public record NovaPoshtaSenderInfo(string Ref, string Name, string ContactRef, string ContactName, string Phone);
+/// <param name="MoneyTransfer">Fee for sending the collected money; 0 when there is nothing to collect.</param>
+public record NovaPoshtaPrice(decimal Delivery, decimal MoneyTransfer);
 public record NovaPoshtaCreated(string Ref, string Number, decimal Cost, string EstimatedDelivery);
 public record NovaPoshtaStatus(string Number, int Code, string Text);
 
@@ -23,6 +25,8 @@ public interface INovaPoshtaService
 {
     Task<List<NovaPoshtaCity>> SearchCitiesAsync(string search, CancellationToken ct = default);
     Task<List<NovaPoshtaWarehouse>> SearchWarehousesAsync(Guid settlementRef, string? search, CancellationToken ct = default);
+    /// <summary>Estimate for a typical parcel, paid by the buyer on delivery.</summary>
+    Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, bool cashOnDelivery, bool postomat, CancellationToken ct = default);
     Task<List<NovaPoshtaSenderInfo>> GetSendersAsync(CancellationToken ct = default);
     Task<NovaPoshtaCreated> CreateWaybillAsync(CreateWaybillRequest request, string orderNumber);
     Task DeleteWaybillAsync(string documentRef);
@@ -35,7 +39,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
     public const string ApiUrl = "https://api.novaposhta.ua/v2.0/json/";
     private const string LabelUrl = "https://my.novaposhta.ua/orders/printMarking100x100";
     private const string Slug = "nova-poshta";
-    private const int MaxSearchLength = 60;
+    private const string TypicalWeight = "2";
     private static readonly TimeZoneInfo Kyiv =
         // Newer systems have only the new name, older ones only the old one
         TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Kyiv", out var zone) ? zone : TimeZoneInfo.FindSystemTimeZoneById("Europe/Kiev");
@@ -43,7 +47,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
 
     public async Task<List<NovaPoshtaCity>> SearchCitiesAsync(string search, CancellationToken ct = default)
     {
-        search = Normalize(search);
+        search = NovaPoshtaSearch.City(search);
         if (search.Length < 2) return [];
 
         return await CachedAsync($"np:city:{search}", async () =>
@@ -59,7 +63,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
 
     public async Task<List<NovaPoshtaWarehouse>> SearchWarehousesAsync(Guid settlementRef, string? search, CancellationToken ct = default)
     {
-        search = Normalize(search);
+        search = NovaPoshtaSearch.Warehouse(search);
 
         return await CachedAsync($"np:wh:{settlementRef}:{search}", async () =>
         {
@@ -69,6 +73,35 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
                 .Where(w => Text(w, "CategoryOfWarehouse") != "DropOff" && Text(w, "DenyToSelect") != "1")
                 .Select(w => new NovaPoshtaWarehouse(Text(w, "Ref"), Text(w, "CityRef"), Text(w, "Description")))
                 .ToList();
+        });
+    }
+
+    public async Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, bool cashOnDelivery, bool postomat, CancellationToken ct = default)
+    {
+        if (amount is < 1 or > 500_000) throw new ArgumentException("Некоректна сума замовлення");
+        var settings = NovaPoshtaSettings.Parse(await LoadSettingsAsync(ct));
+        if (string.IsNullOrEmpty(settings.Sender.CityRef)) throw new ArgumentException("Не вказано відділення відправника");
+
+        var cost = Number(Math.Ceiling(amount));
+        // With payment control the fee is set by the contract, the buyer does not pay for a transfer
+        var transfer = cashOnDelivery && settings.Afterpayment != NovaPoshtaSettings.AfterpaymentControl;
+
+        return await CachedAsync($"np:price:{settings.Sender.CityRef}:{cityRef}:{cost}:{transfer}:{postomat}", async () =>
+        {
+            var properties = new Dictionary<string, object>
+            {
+                ["CitySender"] = settings.Sender.CityRef,
+                ["CityRecipient"] = cityRef.ToString(),
+                ["Weight"] = TypicalWeight,
+                ["ServiceType"] = postomat ? "WarehousePostomat" : "WarehouseWarehouse",
+                ["Cost"] = cost,
+                ["CargoType"] = "Parcel",
+                ["SeatsAmount"] = "1",
+            };
+            if (transfer) properties["RedeliveryCalculate"] = new { CargoType = "Money", Amount = cost };
+
+            var price = (await CallAsync("InternetDocument", "getDocumentPrice", properties, ct)).EnumerateArray().First();
+            return new NovaPoshtaPrice(Money(price, "Cost"), Money(price, "CostRedelivery"));
         });
     }
 
@@ -157,8 +190,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
         }
 
         var doc = (await CallAsync("InternetDocument", "save", properties, default)).EnumerateArray().First();
-        decimal.TryParse(Text(doc, "CostOnSite"), NumberStyles.Number, CultureInfo.InvariantCulture, out var cost);
-        return new NovaPoshtaCreated(Text(doc, "Ref"), Text(doc, "IntDocNumber"), cost, Text(doc, "EstimatedDeliveryDate"));
+        return new NovaPoshtaCreated(Text(doc, "Ref"), Text(doc, "IntDocNumber"), Money(doc, "CostOnSite"), Text(doc, "EstimatedDeliveryDate"));
     }
 
     public async Task DeleteWaybillAsync(string documentRef)
@@ -235,11 +267,8 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
         }
     }
 
-    private static string Normalize(string? s)
-    {
-        s = (s ?? "").Trim().ToLowerInvariant();
-        return s.Length > MaxSearchLength ? s[..MaxSearchLength] : s;
-    }
+    private static decimal Money(JsonElement e, string name) =>
+        decimal.TryParse(Text(e, name), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : 0;
 
     private static string Text(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) ? v.ToString() : "";

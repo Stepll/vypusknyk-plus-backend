@@ -1,3 +1,4 @@
+using System.Net;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -63,6 +64,47 @@ public class EmailService : IEmailService
         await SendEmailAsync(toEmail, $"Замовлення {orderNumber} прийнято — Випускник+", body);
 
         _logger.LogInformation("Order confirmation email sent to {Email}, order {OrderNumber}", toEmail, orderNumber);
+    }
+
+    public async Task SendParcelEmailAsync(string toEmail, ParcelEmail parcel)
+    {
+        await SendEmailAsync(toEmail, $"Замовлення {parcel.OrderNumber} відправлено — Випускник+", ParcelBody(parcel));
+
+        _logger.LogInformation("Parcel email sent, order {OrderNumber}", parcel.OrderNumber);
+    }
+
+    public static string ParcelBody(ParcelEmail p)
+    {
+        // Names and addresses come from the customer
+        static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+
+        var address = string.Join(", ", new[] { p.City, p.Warehouse }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var date = string.IsNullOrEmpty(p.EstimatedDelivery) ? "" : $"<p>Орієнтовна дата прибуття: <strong>{E(p.EstimatedDelivery)}</strong></p>";
+        var payment = p.Afterpayment > 0
+            ? $"<p>При отриманні потрібно сплатити <strong>{p.Afterpayment:0.##} грн</strong> за замовлення, а також доставку і комісію Нової Пошти за переказ.</p>"
+            : "<p>Замовлення оплачене. При отриманні потрібно сплатити лише доставку Нової Пошти.</p>";
+
+        return $"""
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2 style="color: #e91e8c;">Випускник+</h2>
+                <p>Вітаємо, {E(p.FullName)}!</p>
+                <p>Ваше замовлення <strong>{E(p.OrderNumber)}</strong> вже в дорозі.</p>
+                <p>Номер посилки Нової Пошти: <strong>{E(p.WaybillNumber)}</strong></p>
+                <p>Куди: {E(address)}</p>
+                {date}
+                {payment}
+                <p style="text-align: center; margin: 30px 0;">
+                    <a href="https://novaposhta.ua/tracking/{E(p.WaybillNumber)}"
+                       style="background-color: #e91e8c; color: white; padding: 12px 30px;
+                              text-decoration: none; border-radius: 6px; font-size: 16px;">
+                        Відстежити посилку
+                    </a>
+                </p>
+                <p style="color: #666; font-size: 14px; margin-top: 30px;">
+                    Дякуємо за замовлення!<br/>Команда Випускник+
+                </p>
+            </div>
+            """;
     }
 
     public async Task SendActivationEmailAsync(string toEmail, string fullName, string verificationToken)
