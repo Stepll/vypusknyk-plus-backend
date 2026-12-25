@@ -85,6 +85,7 @@ public class OrderService : IOrderService
             UnitPrice = priced[n].LineTotal / i.Qty
         }).ToList();
 
+        request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
         if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
             userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
 

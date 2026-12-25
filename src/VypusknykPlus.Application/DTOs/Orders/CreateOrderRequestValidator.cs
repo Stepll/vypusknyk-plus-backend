@@ -1,4 +1,5 @@
 using FluentValidation;
+using VypusknykPlus.Application.Services;
 
 namespace VypusknykPlus.Application.DTOs.Orders;
 
@@ -61,7 +62,7 @@ public class CreateOrderRecipientRequestValidator : AbstractValidator<CreateOrde
 
         RuleFor(x => x.Phone)
             .NotEmpty().WithMessage("Вкажіть номер телефону")
-            .Matches(@"^\+380\d{9}$").WithMessage("Телефон має бути у форматі +380XXXXXXXXX");
+            .Must(PhoneNumber.IsValid).WithMessage(PhoneNumber.FormatMessage);
     }
 }
 

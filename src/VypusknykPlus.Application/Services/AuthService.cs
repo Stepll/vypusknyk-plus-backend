@@ -55,10 +55,12 @@ public class AuthService : IAuthService
         if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == request.Email && !u.IsGuest))
             throw new ArgumentException("Користувач з таким email вже існує");
 
-        var guestUser = request.Phone is not null
+        var phone = PhoneNumber.Normalize(request.Phone);
+        var guestUser = phone is not null
             ? await _db.Users.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(u => u.Phone == request.Phone && u.IsGuest && !u.IsDeleted)
+                .FirstOrDefaultAsync(u => u.Phone == phone && u.IsGuest && !u.IsDeleted)
             : null;
+        if (guestUser is null) await EnsurePhoneIsFreeAsync(phone, null);
 
         User user;
         if (guestUser is not null)
@@ -70,7 +72,7 @@ public class AuthService : IAuthService
             guestUser.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             user = guestUser;
-            _logger.LogInformation("Guest user {Phone} converted to registered user {Email}", request.Phone, user.Email);
+            _logger.LogInformation("Guest user {Phone} converted to registered user {Email}", phone, user.Email);
         }
         else
         {
@@ -78,7 +80,7 @@ public class AuthService : IAuthService
             {
                 Email = request.Email,
                 FullName = request.FullName,
-                Phone = request.Phone,
+                Phone = phone,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
@@ -101,7 +103,7 @@ public class AuthService : IAuthService
         {
             ["fullName"] = capturedFullName,
             ["email"] = capturedEmail,
-            ["phone"] = request.Phone ?? "",
+            ["phone"] = phone ?? "",
             ["registrationDate"] = DateTime.UtcNow.ToString("dd.MM.yyyy HH:mm"),
         };
         _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>()
@@ -111,6 +113,13 @@ public class AuthService : IAuthService
             .CheckAndAwardAsync(capturedId, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true }));
 
         return await ToAuthResponse(user);
+    }
+
+    // The phone is unique in the database, guests and deleted users included
+    private async Task EnsurePhoneIsFreeAsync(string? phone, long? exceptUserId)
+    {
+        if (phone is not null && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Phone == phone && u.Id != exceptUserId))
+            throw new ArgumentException("Цей номер телефону вже використовується. Вкажіть інший або зверніться до нас");
     }
 
     private async Task SendActivationEmailInNewScopeAsync(long userId, string email, string fullName)
@@ -213,8 +222,11 @@ public class AuthService : IAuthService
         var user = await _db.Users.FindAsync(userId)
             ?? throw new KeyNotFoundException("Користувача не знайдено");
 
+        var phone = PhoneNumber.Normalize(request.Phone);
+        if (phone != user.Phone) await EnsurePhoneIsFreeAsync(phone, userId);
+
         user.FullName = request.FullName;
-        user.Phone = request.Phone;
+        user.Phone = phone;
         user.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();

@@ -1,4 +1,5 @@
 using FluentValidation;
+using VypusknykPlus.Application.Services;
 
 namespace VypusknykPlus.Application.DTOs.Auth;
 
@@ -11,7 +12,7 @@ public class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequ
             .MaximumLength(200);
 
         RuleFor(x => x.Phone)
-            .Matches(@"^\+380\d{9}$").WithMessage("Телефон має бути у форматі +380XXXXXXXXX")
-            .When(x => !string.IsNullOrEmpty(x.Phone));
+            .Must(PhoneNumber.IsValid).WithMessage(PhoneNumber.FormatMessage)
+            .When(x => !string.IsNullOrWhiteSpace(x.Phone));
     }
 }

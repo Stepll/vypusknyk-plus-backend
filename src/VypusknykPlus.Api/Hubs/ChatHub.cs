@@ -9,6 +9,8 @@ namespace VypusknykPlus.Api.Hubs;
 [Authorize]
 public class ChatHub : Hub
 {
+    private const int MaxTextLength = 2000;
+
     private readonly IChatService _chatService;
     private readonly IAdminAccessService _access;
 
@@ -39,6 +41,10 @@ public class ChatHub : Hub
     public async Task SendMessage(long conversationId, string text)
     {
         await EnsureParticipantAsync(conversationId);
+        text = text?.Trim() ?? "";
+        if (text.Length is 0 or > MaxTextLength)
+            throw new HubException($"Повідомлення має містити від 1 до {MaxTextLength} символів");
+
         var senderType = IsAdmin() ? ChatSenderType.Admin : ChatSenderType.User;
         var senderId = GetCallerId();
 

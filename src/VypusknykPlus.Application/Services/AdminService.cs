@@ -424,8 +424,23 @@ public class AdminService : IAdminService
         var user = await _db.Users.FindAsync(id);
         if (user is null) return null;
 
-        if (request.FullName is not null) user.FullName = request.FullName;
-        if (request.Phone is not null) user.Phone = request.Phone;
+        if (request.FullName is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.FullName)) throw new ArgumentException("Ім'я не може бути порожнім");
+            user.FullName = request.FullName.Trim();
+        }
+
+        if (request.Phone is not null)
+        {
+            var phone = PhoneNumber.Normalize(request.Phone);
+            var owner = phone is null
+                ? null
+                : await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Phone == phone && u.Id != id);
+            if (owner is not null)
+                throw new ArgumentException($"Цей номер уже має {(owner.IsGuest ? "гість" : "користувач")} {owner.FullName} (ID {owner.Id})");
+            user.Phone = phone;
+        }
+
         await _db.SaveChangesAsync();
 
         return await GetUserAsync(id);
