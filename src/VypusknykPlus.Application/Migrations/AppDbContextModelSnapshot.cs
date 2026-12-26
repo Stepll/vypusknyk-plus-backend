@@ -1018,6 +1018,9 @@ namespace VypusknykPlus.Application.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<bool>("FreeDelivery")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("GuestToken")
                         .HasMaxLength(36)
                         .HasColumnType("character varying(36)");
@@ -1207,6 +1210,9 @@ namespace VypusknykPlus.Application.Migrations
 
                     b.Property<long>("OrderId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("SenderPays")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Status")
                         .IsRequired()

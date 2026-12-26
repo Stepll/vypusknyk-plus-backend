@@ -42,6 +42,7 @@ public partial class WaybillService(
         if (order.DeliveryMethod.Slug != "nova-poshta") throw new ArgumentException("Це замовлення не для Нової Пошти");
         if (order.Waybill is not null) throw new ArgumentException($"Накладна вже створена: {order.Waybill.Number}");
         Validate(r);
+        r.SenderPays ??= order.FreeDelivery;
 
         var created = await novaPoshta.CreateWaybillAsync(r, order.OrderNumber);
         var waybill = new OrderWaybill
@@ -51,6 +52,7 @@ public partial class WaybillService(
             Number = created.Number,
             DeliveryCost = created.Cost,
             EstimatedDelivery = created.EstimatedDelivery,
+            SenderPays = r.SenderPays.Value,
             Afterpayment = r.Afterpayment,
             Status = "Накладну створено",
             CreatedAt = DateTime.UtcNow,
@@ -159,7 +161,7 @@ public partial class WaybillService(
         }
 
         var id = w.Id;
-        var parcel = new ParcelEmail(order.Recipient.FullName, order.OrderNumber, w.Number, order.Delivery.City, order.Delivery.Warehouse, w.EstimatedDelivery, w.Afterpayment);
+        var parcel = new ParcelEmail(order.Recipient.FullName, order.OrderNumber, w.Number, order.Delivery.City, order.Delivery.Warehouse, w.EstimatedDelivery, w.Afterpayment, w.SenderPays);
         _ = background.Run("parcel email", async sp =>
         {
             try
@@ -226,6 +228,7 @@ public partial class WaybillService(
     {
         Number = w.Number,
         DeliveryCost = w.DeliveryCost,
+        SenderPays = w.SenderPays,
         Afterpayment = w.Afterpayment,
         EstimatedDelivery = w.EstimatedDelivery,
         StatusCode = w.StatusCode,

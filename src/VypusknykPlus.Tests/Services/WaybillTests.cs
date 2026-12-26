@@ -115,6 +115,29 @@ public class WaybillTests
         await Assert.ThrowsAsync<ArgumentException>(() => sut.CreateAsync(7, Request()));
     }
 
+    [Theory]
+    [InlineData(true, null, "Sender")]
+    [InlineData(false, null, "Recipient")]
+    [InlineData(true, false, "Recipient")]
+    [InlineData(false, true, "Sender")]
+    public async Task Create_ShopPaysDelivery_AsPromisedInTheOrder_UnlessChanged(bool promised, bool? chosen, string payer)
+    {
+        var sut = Create();
+        (await _db.Orders.SingleAsync()).FreeDelivery = promised;
+        await _db.SaveChangesAsync();
+
+        var request = Request();
+        request.SenderPays = chosen;
+        var result = await sut.CreateAsync(7, request);
+
+        var doc = _np.Calls["InternetDocument.save"];
+        Assert.Equal(payer, doc.GetProperty("PayerType").GetString());
+        // The fee for the money transfer stays with the buyer
+        Assert.Equal("Recipient", doc.GetProperty("BackwardDeliveryData")[0].GetProperty("PayerType").GetString());
+        Assert.Equal(payer == "Sender", result.SenderPays);
+        Assert.Equal(payer == "Sender", (await _db.OrderWaybills.SingleAsync()).SenderPays);
+    }
+
     [Fact]
     public async Task Create_PaymentControl_Paid_AndParcelLocker()
     {
@@ -242,7 +265,24 @@ public class WaybillTests
         var body = EmailService.ParcelBody(parcel);
         Assert.DoesNotContain("<b>Оля", body);
         Assert.Contains("900 грн", body);
-        Assert.Contains("оплачене", EmailService.ParcelBody(parcel with { Afterpayment = 0 }));
+        Assert.Contains("а також доставку", body);
+        Assert.Contains("лише доставку", EmailService.ParcelBody(parcel with { Afterpayment = 0 }));
+        Assert.Contains("нічого платити не потрібно", EmailService.ParcelBody(parcel with { Afterpayment = 0, SenderPays = true }));
+        Assert.DoesNotContain("а також доставку", EmailService.ParcelBody(parcel with { SenderPays = true }));
+    }
+
+    [Fact]
+    public void OrderEmail_TellsHowToPay()
+    {
+        var order = new OrderEmail("<b>Оля</b>", "ВП-7", 1501, PaymentMethod.Prepay50, "Передоплата 50% на рахунок", true);
+        var body = EmailService.OrderBody(order);
+        Assert.DoesNotContain("<b>Оля", body);
+        Assert.Contains("751 грн", body);
+        Assert.Contains("безкоштовно", body);
+
+        body = EmailService.OrderBody(order with { PaymentSlug = "cod", PaymentName = "Накладний платіж", FreeDelivery = false });
+        Assert.DoesNotContain("Реквізити", body);
+        Assert.DoesNotContain("безкоштовно", body);
     }
 
     [Theory]

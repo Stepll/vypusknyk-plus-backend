@@ -8,6 +8,8 @@ public class Order : BaseEntity
     public long StatusId { get; set; }
     public OrderStatus OrderStatus { get; set; } = null!;
     public decimal Total { get; set; }
+    /// <summary>The shop pays for delivery. Fixed when the order is made, so a later change of the threshold does not break the promise.</summary>
+    public bool FreeDelivery { get; set; }
 
     public DeliveryInfo Delivery { get; set; } = new();
     public RecipientInfo Recipient { get; set; } = new();

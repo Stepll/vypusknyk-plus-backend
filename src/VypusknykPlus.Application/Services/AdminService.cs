@@ -740,6 +740,7 @@ public class AdminService : IAdminService
         CreatedAt = o.CreatedAt,
         Status = o.OrderStatus?.Name ?? string.Empty,
         Total = o.Total,
+        FreeDelivery = o.FreeDelivery,
         IsAnonymous = o.IsAnonymous,
         UserId = o.UserId,
         Email = o.Email,

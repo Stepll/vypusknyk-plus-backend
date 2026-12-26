@@ -21,6 +21,7 @@ public class AdminOrderResponse
     public DateTime CreatedAt { get; set; }
     public string Status { get; set; } = string.Empty;
     public decimal Total { get; set; }
+    public bool FreeDelivery { get; set; }
     public bool IsAnonymous { get; set; }
     public long? UserId { get; set; }
     public string? Email { get; set; }

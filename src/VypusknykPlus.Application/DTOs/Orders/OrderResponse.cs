@@ -31,8 +31,10 @@ public class OrderResponse
     public string Status { get; set; } = string.Empty;
     public List<OrderItemResponse> Items { get; set; } = [];
     public decimal Total { get; set; }
+    public bool FreeDelivery { get; set; }
     public OrderDeliveryResponse Delivery { get; set; } = new();
     public OrderRecipientResponse Recipient { get; set; } = new();
     public string Payment { get; set; } = string.Empty;
+    public string PaymentName { get; set; } = string.Empty;
     public string? Comment { get; set; }
 }

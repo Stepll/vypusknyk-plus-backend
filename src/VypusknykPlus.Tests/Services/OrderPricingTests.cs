@@ -91,9 +91,11 @@ public class OrderPricingTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, false)]
-    [InlineData(48, true)]
-    public async Task CreateOrder_RejectsTamperedPrice(int clientPrice, bool accepted)
+    [InlineData(1, false, "96", false)]
+    [InlineData(48, true, "96", true)]
+    [InlineData(48, true, "97", false)]
+    [InlineData(48, true, "0", false)]
+    public async Task CreateOrder_RejectsTamperedPrice_AndPromisesFreeDelivery(int clientPrice, bool accepted, string freeFrom, bool free)
     {
         _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "НП", Slug = "nova-poshta", IsEnabled = true });
         _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "Накладний", Slug = "cod", IsEnabled = true });
@@ -105,7 +107,7 @@ public class OrderPricingTests : IDisposable
         promotions.Setup(p => p.CalculateDiscountAsync(It.IsAny<decimal>(), It.IsAny<long?>(), It.IsAny<long?>(), It.IsAny<List<CartItemForDiscount>>()))
             .ReturnsAsync((decimal total, long? _, long? _, List<CartItemForDiscount> _) => new CalculateDiscountResponse { FinalTotal = total });
         var settings = new Mock<IAppSettingsService>();
-        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync([]);
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["free_delivery_threshold"] = freeFrom });
         var orders = new OrderService(_db, _sut, new Mock<ILogger<OrderService>>().Object,
             new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object);
 
@@ -119,7 +121,8 @@ public class OrderPricingTests : IDisposable
 
         if (accepted)
         {
-            Assert.Equal(96, (await orders.CreateAsync(7, request)).Total);
+            var order = await orders.CreateAsync(7, request);
+            Assert.Equal((96, free, "Накладний"), (order.Total, order.FreeDelivery, order.PaymentName));
         }
         else
         {
@@ -170,7 +173,20 @@ public class OrderPricingTests : IDisposable
 
         using var check = Open();
         Assert.Equal(warehouse.ToString(), (await check.Orders.SingleAsync()).Delivery.WarehouseRef);
-        Assert.Single(check.DeliveryMethods);
         Assert.Equal(1, await check.AuditLogs.CountAsync(l => l.EntityType == nameof(Order)));
+
+        // The buyer sees the order on the same device and keeps it after signing in
+        var orders = new OrderService(check, new OrderPricingService(check), new Mock<ILogger<OrderService>>().Object,
+            new Mock<IBackgroundTaskRunner>().Object, new Mock<IPromotionService>().Object, new Mock<IAppSettingsService>().Object);
+        Assert.Equal("Прийнято", Assert.Single((await orders.GetGuestOrdersAsync("guest")).Items).Status);
+        Assert.Empty((await orders.GetGuestOrdersAsync("other")).Items);
+        check.Users.Add(new User { Id = 50, FullName = "Покупець", Email = "b@example.com" });
+        await check.SaveChangesAsync();
+        await orders.ClaimGuestOrdersAsync(50, "b@example.com", null);
+        Assert.NotEqual(50, (await check.Orders.SingleAsync()).UserId);
+        await orders.ClaimGuestOrdersAsync(50, "b@example.com", "guest");
+        Assert.Equal(50, (await check.Orders.SingleAsync()).UserId);
+
+        Assert.Single(check.DeliveryMethods);
     }
 }

@@ -149,7 +149,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
         var afterpayment = Number(r.Afterpayment);
         var properties = new Dictionary<string, object>
         {
-            ["PayerType"] = "Recipient",
+            ["PayerType"] = r.SenderPays == true ? "Sender" : "Recipient",
             ["PaymentMethod"] = "Cash",
             ["DateTime"] = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Kyiv).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
             ["CargoType"] = "Parcel",

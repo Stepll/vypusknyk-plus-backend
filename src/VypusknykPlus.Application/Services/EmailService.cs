@@ -4,6 +4,7 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
+using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.Services;
 
@@ -46,24 +47,39 @@ public class EmailService : IEmailService
         _logger.LogInformation("Password reset email sent to {Email}", toEmail);
     }
 
-    public async Task SendOrderConfirmationEmailAsync(string toEmail, string fullName, string orderNumber, decimal total)
+    public async Task SendOrderConfirmationEmailAsync(string toEmail, OrderEmail order)
     {
-        var body = $"""
+        await SendEmailAsync(toEmail, $"Замовлення {order.OrderNumber} прийнято — Випускник+", OrderBody(order));
+
+        _logger.LogInformation("Order confirmation email sent, order {OrderNumber}", order.OrderNumber);
+    }
+
+    public static string OrderBody(OrderEmail o)
+    {
+        const string requisites = "Реквізити надішле менеджер, коли підтвердить замовлення.";
+        var note = o.PaymentSlug switch
+        {
+            PaymentMethod.Prepay50 => $"<p>Передоплата: <strong>{Math.Ceiling(o.Total / 2):0} грн</strong>. {requisites}</p>",
+            PaymentMethod.Prepay100 => $"<p>{requisites}</p>",
+            _ => "",
+        };
+        var delivery = o.FreeDelivery ? "<p>Доставка: <strong>безкоштовно</strong></p>" : "";
+
+        return $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <h2 style="color: #e91e8c;">Випускник+</h2>
-                <p>Вітаємо, {fullName}!</p>
-                <p>Ваше замовлення <strong>{orderNumber}</strong> прийнято.</p>
-                <p>Сума: <strong>{total} грн</strong></p>
+                <p>Вітаємо, {WebUtility.HtmlEncode(o.FullName)}!</p>
+                <p>Ваше замовлення <strong>{o.OrderNumber}</strong> прийнято.</p>
+                <p>Сума: <strong>{o.Total:0.##} грн</strong></p>
+                {delivery}
+                <p>Оплата: {WebUtility.HtmlEncode(o.PaymentName)}</p>
+                {note}
                 <p>Ми повідомимо вас, коли замовлення буде готове до відправки.</p>
                 <p style="color: #666; font-size: 14px; margin-top: 30px;">
                     Дякуємо за замовлення!<br/>Команда Випускник+
                 </p>
             </div>
             """;
-
-        await SendEmailAsync(toEmail, $"Замовлення {orderNumber} прийнято — Випускник+", body);
-
-        _logger.LogInformation("Order confirmation email sent to {Email}, order {OrderNumber}", toEmail, orderNumber);
     }
 
     public async Task SendParcelEmailAsync(string toEmail, ParcelEmail parcel)
@@ -80,9 +96,13 @@ public class EmailService : IEmailService
 
         var address = string.Join(", ", new[] { p.City, p.Warehouse }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var date = string.IsNullOrEmpty(p.EstimatedDelivery) ? "" : $"<p>Орієнтовна дата прибуття: <strong>{E(p.EstimatedDelivery)}</strong></p>";
-        var payment = p.Afterpayment > 0
-            ? $"<p>При отриманні потрібно сплатити <strong>{p.Afterpayment:0.##} грн</strong> за замовлення, а також доставку і комісію Нової Пошти за переказ.</p>"
-            : "<p>Замовлення оплачене. При отриманні потрібно сплатити лише доставку Нової Пошти.</p>";
+        var payment = (p.Afterpayment > 0, p.SenderPays) switch
+        {
+            (true, false) => $"<p>При отриманні потрібно сплатити <strong>{p.Afterpayment:0.##} грн</strong> за замовлення, а також доставку і комісію Нової Пошти за переказ.</p>",
+            (true, true) => $"<p>При отриманні потрібно сплатити <strong>{p.Afterpayment:0.##} грн</strong> за замовлення і комісію Нової Пошти за переказ. Доставка безкоштовна.</p>",
+            (false, false) => "<p>Замовлення оплачене. При отриманні потрібно сплатити лише доставку Нової Пошти.</p>",
+            (false, true) => "<p>Замовлення оплачене, доставка безкоштовна. При отриманні нічого платити не потрібно.</p>",
+        };
 
         return $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">

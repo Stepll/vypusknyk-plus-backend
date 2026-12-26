@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -85,6 +86,9 @@ public class OrderService : IOrderService
             UnitPrice = priced[n].LineTotal / i.Qty
         }).ToList();
 
+        // Lets a customer without an account see the order on the same device
+        var guestToken = userId.HasValue ? null : request.GuestToken;
+
         request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
         if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
             userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
@@ -104,6 +108,8 @@ public class OrderService : IOrderService
                 .Select(s => s.Id)
                 .FirstAsync(),
             Total = total,
+            FreeDelivery = allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
+                && decimal.TryParse(freeStr, NumberStyles.Number, CultureInfo.InvariantCulture, out var freeFrom) && freeFrom > 0 && total >= freeFrom,
             PromotionId = discount.AppliedPromotion?.Id,
             PromotionDiscount = discount.PromotionDiscount,
             PromoCodeId = discount.AppliedPromoCode?.Id,
@@ -129,7 +135,7 @@ public class OrderService : IOrderService
             Comment = request.Comment,
             UserId = userId,
             IsAnonymous = false,
-            GuestToken = null,
+            GuestToken = guestToken,
             Items = orderItems,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -183,20 +189,24 @@ public class OrderService : IOrderService
 
         if (!string.IsNullOrEmpty(toEmail))
         {
+            var mail = new OrderEmail(request.Recipient.FullName, orderNumber, total, paymentMethod.Slug, paymentMethod.Name, order.FreeDelivery);
             _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<IEmailService>()
-                .SendOrderConfirmationEmailAsync(toEmail, request.Recipient.FullName, orderNumber, total));
+                .SendOrderConfirmationEmailAsync(toEmail, mail));
         }
 
         return MapToResponse(order);
     }
 
+    private IQueryable<Order> FullOrders() => _db.Orders
+        .Include(o => o.Items)
+        .Include(o => o.OrderStatus)
+        .Include(o => o.DeliveryMethod)
+        .Include(o => o.PaymentMethod)
+        .Include(o => o.Waybill);
+
     public async Task<OrderListResponse> GetUserOrdersAsync(long userId)
     {
-        var orders = await _db.Orders
-            .Include(o => o.Items)
-            .Include(o => o.DeliveryMethod)
-            .Include(o => o.PaymentMethod)
-            .Include(o => o.Waybill)
+        var orders = await FullOrders()
             .Where(o => o.UserId == userId)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
@@ -209,11 +219,7 @@ public class OrderService : IOrderService
 
     public async Task<OrderResponse?> GetByIdAsync(long userId, long orderId)
     {
-        var order = await _db.Orders
-            .Include(o => o.Items)
-            .Include(o => o.DeliveryMethod)
-            .Include(o => o.PaymentMethod)
-            .Include(o => o.Waybill)
+        var order = await FullOrders()
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
 
         return order is null ? null : MapToResponse(order);
@@ -221,11 +227,7 @@ public class OrderService : IOrderService
 
     public async Task<OrderListResponse> GetGuestOrdersAsync(string guestToken)
     {
-        var orders = await _db.Orders
-            .Include(o => o.Items)
-            .Include(o => o.DeliveryMethod)
-            .Include(o => o.PaymentMethod)
-            .Include(o => o.Waybill)
+        var orders = await FullOrders()
             .Where(o => o.GuestToken == guestToken)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
@@ -236,8 +238,8 @@ public class OrderService : IOrderService
     public async Task ClaimGuestOrdersAsync(long userId, string userEmail, string? guestToken)
     {
         var orders = await _db.Orders
-            .Where(o => o.UserId == null &&
-                (o.GuestToken == guestToken || o.Email == userEmail))
+            .Where(o => o.UserId == null && (o.GuestToken == guestToken || o.Email == userEmail)
+                || guestToken != null && o.GuestToken == guestToken && o.User!.IsGuest)
             .ToListAsync();
 
         foreach (var order in orders)
@@ -294,6 +296,7 @@ public class OrderService : IOrderService
             Price = i.Price
         }).ToList(),
         Total = o.Total,
+        FreeDelivery = o.FreeDelivery,
         Delivery = new OrderDeliveryResponse
         {
             Method = o.DeliveryMethod?.Slug ?? string.Empty,
@@ -309,6 +312,7 @@ public class OrderService : IOrderService
             Phone = o.Recipient.Phone
         },
         Payment = o.PaymentMethod?.Slug ?? string.Empty,
+        PaymentName = o.PaymentMethod?.Name ?? string.Empty,
         Comment = o.Comment
     };
 }

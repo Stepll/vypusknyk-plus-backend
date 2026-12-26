@@ -4,6 +4,7 @@ public class WaybillResponse
 {
     public string Number { get; set; } = string.Empty;
     public decimal DeliveryCost { get; set; }
+    public bool SenderPays { get; set; }
     public decimal Afterpayment { get; set; }
     public string? EstimatedDelivery { get; set; }
     public int StatusCode { get; set; }
@@ -30,6 +31,8 @@ public class CreateWaybillRequest
     public int Width { get; set; }
     public int Height { get; set; }
 
+    /// <summary>Who pays for delivery; empty means as promised in the order.</summary>
+    public bool? SenderPays { get; set; }
     /// <summary>0 means nothing to collect.</summary>
     public decimal Afterpayment { get; set; }
     public decimal DeclaredValue { get; set; }

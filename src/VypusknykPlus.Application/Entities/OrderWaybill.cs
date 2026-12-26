@@ -10,6 +10,8 @@ public class OrderWaybill
     public string DocumentRef { get; set; } = string.Empty;
     public string Number { get; set; } = string.Empty;
     public decimal DeliveryCost { get; set; }
+    /// <summary>The shop pays Nova Poshta for delivery instead of the buyer.</summary>
+    public bool SenderPays { get; set; }
     /// <summary>Money collected from the buyer on delivery; 0 when the order is already paid.</summary>
     public decimal Afterpayment { get; set; }
     public string? EstimatedDelivery { get; set; }

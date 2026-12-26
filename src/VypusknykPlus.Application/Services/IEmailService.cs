@@ -1,12 +1,14 @@
 namespace VypusknykPlus.Application.Services;
 
 public record ParcelEmail(
-    string FullName, string OrderNumber, string WaybillNumber, string? City, string? Warehouse, string? EstimatedDelivery, decimal Afterpayment);
+    string FullName, string OrderNumber, string WaybillNumber, string? City, string? Warehouse, string? EstimatedDelivery, decimal Afterpayment, bool SenderPays = false);
+
+public record OrderEmail(string FullName, string OrderNumber, decimal Total, string PaymentSlug, string PaymentName, bool FreeDelivery);
 
 public interface IEmailService
 {
     Task SendPasswordResetEmailAsync(string toEmail, string fullName, string resetToken);
-    Task SendOrderConfirmationEmailAsync(string toEmail, string fullName, string orderNumber, decimal total);
+    Task SendOrderConfirmationEmailAsync(string toEmail, OrderEmail order);
     Task SendParcelEmailAsync(string toEmail, ParcelEmail parcel);
     Task SendActivationEmailAsync(string toEmail, string fullName, string verificationToken);
     Task SendRawEmailAsync(string toEmail, string subject, string htmlBody);
