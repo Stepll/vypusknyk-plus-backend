@@ -31,6 +31,10 @@ public class AdminOrderResponse
     public AdminRecipientResponse Recipient { get; set; } = new();
     public AdminDeliveryResponse Delivery { get; set; } = new();
     public WaybillResponse? Waybill { get; set; }
+    /// <summary>What must be paid before production; 0 for cash on delivery.</summary>
+    public decimal RequiredPrepayment { get; set; }
+    public decimal PaidAmount { get; set; }
+    public List<OrderPaymentResponse> Payments { get; set; } = [];
     public List<AdminOrderItemResponse> Items { get; set; } = [];
 
     // Discounts

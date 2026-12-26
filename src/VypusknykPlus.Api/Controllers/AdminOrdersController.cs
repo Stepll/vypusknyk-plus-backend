@@ -15,16 +15,22 @@ namespace VypusknykPlus.Api.Controllers;
 public class AdminOrdersController : ControllerBase
 {
     private readonly IAdminService _admin;
+    private readonly IOrderPaymentService _payments;
 
-    public AdminOrdersController(IAdminService admin) => _admin = admin;
+    public AdminOrdersController(IAdminService admin, IOrderPaymentService payments)
+    {
+        _admin = admin;
+        _payments = payments;
+    }
 
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminOrderResponse>>> GetAll(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
-        [FromQuery] string? status = null)
+        [FromQuery] string? status = null,
+        [FromQuery] bool awaitingPayment = false)
     {
-        return Ok(await _admin.GetOrdersAsync(page, pageSize, status));
+        return Ok(await _admin.GetOrdersAsync(page, pageSize, status, awaitingPayment));
     }
 
     [HttpGet("{id:long}")]
@@ -39,6 +45,17 @@ public class AdminOrdersController : ControllerBase
     {
         var adminName = User.FindFirstValue(ClaimTypes.Name) ?? "";
         await _admin.UpdateOrderStatusAsync(id, request.Status, adminName);
+        return NoContent();
+    }
+
+    [HttpPost("{id:long}/payments")]
+    public async Task<ActionResult<OrderPaymentResponse>> AddPayment(long id, [FromBody] AddOrderPaymentRequest request) =>
+        Ok(await _payments.AddAsync(id, request, User.FindFirstValue(ClaimTypes.Name) ?? ""));
+
+    [HttpDelete("{id:long}/payments/{paymentId:long}")]
+    public async Task<IActionResult> DeletePayment(long id, long paymentId)
+    {
+        await _payments.DeleteAsync(id, paymentId);
         return NoContent();
     }
 }

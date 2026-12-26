@@ -26,7 +26,7 @@ public interface INovaPoshtaService
     Task<List<NovaPoshtaCity>> SearchCitiesAsync(string search, CancellationToken ct = default);
     Task<List<NovaPoshtaWarehouse>> SearchWarehousesAsync(Guid settlementRef, string? search, CancellationToken ct = default);
     /// <summary>Estimate for a typical parcel, paid by the buyer on delivery.</summary>
-    Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, bool cashOnDelivery, bool postomat, CancellationToken ct = default);
+    Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, decimal afterpayment, bool postomat, CancellationToken ct = default);
     Task<List<NovaPoshtaSenderInfo>> GetSendersAsync(CancellationToken ct = default);
     Task<NovaPoshtaCreated> CreateWaybillAsync(CreateWaybillRequest request, string orderNumber);
     Task DeleteWaybillAsync(string documentRef);
@@ -76,15 +76,15 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
         });
     }
 
-    public async Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, bool cashOnDelivery, bool postomat, CancellationToken ct = default)
+    public async Task<NovaPoshtaPrice> GetPriceAsync(Guid cityRef, decimal amount, decimal afterpayment, bool postomat, CancellationToken ct = default)
     {
-        if (amount is < 1 or > 500_000) throw new ArgumentException("Некоректна сума замовлення");
+        if (amount is < 1 or > 500_000 || afterpayment < 0 || afterpayment > amount) throw new ArgumentException("Некоректна сума замовлення");
         var settings = NovaPoshtaSettings.Parse(await LoadSettingsAsync(ct));
         if (string.IsNullOrEmpty(settings.Sender.CityRef)) throw new ArgumentException("Не вказано відділення відправника");
 
         var cost = Number(Math.Ceiling(amount));
         // With payment control the fee is set by the contract, the buyer does not pay for a transfer
-        var transfer = cashOnDelivery && settings.Afterpayment != NovaPoshtaSettings.AfterpaymentControl;
+        var transfer = settings.Afterpayment == NovaPoshtaSettings.AfterpaymentControl ? 0 : Math.Ceiling(afterpayment);
 
         return await CachedAsync($"np:price:{settings.Sender.CityRef}:{cityRef}:{cost}:{transfer}:{postomat}", async () =>
         {
@@ -98,7 +98,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
                 ["CargoType"] = "Parcel",
                 ["SeatsAmount"] = "1",
             };
-            if (transfer) properties["RedeliveryCalculate"] = new { CargoType = "Money", Amount = cost };
+            if (transfer > 0) properties["RedeliveryCalculate"] = new { CargoType = "Money", Amount = Number(transfer) };
 
             var price = (await CallAsync("InternetDocument", "getDocumentPrice", properties, ct)).EnumerateArray().First();
             return new NovaPoshtaPrice(Money(price, "Cost"), Money(price, "CostRedelivery"));

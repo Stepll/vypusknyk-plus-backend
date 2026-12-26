@@ -36,5 +36,7 @@ public class OrderResponse
     public OrderRecipientResponse Recipient { get; set; } = new();
     public string Payment { get; set; } = string.Empty;
     public string PaymentName { get; set; } = string.Empty;
+    public decimal RequiredPrepayment { get; set; }
+    public decimal PaidAmount { get; set; }
     public string? Comment { get; set; }
 }

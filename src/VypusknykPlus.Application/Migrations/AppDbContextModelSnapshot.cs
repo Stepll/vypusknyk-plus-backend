@@ -1131,6 +1131,43 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("OrderItems");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderPayment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AdminName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("OrderPayments");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderStatus", b =>
                 {
                     b.Property<long>("Id")
@@ -3968,6 +4005,17 @@ namespace VypusknykPlus.Application.Migrations
                     b.Navigation("RibbonCustomization");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderPayment", b =>
+                {
+                    b.HasOne("VypusknykPlus.Application.Entities.Order", "Order")
+                        .WithMany("Payments")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.OrderWaybill", b =>
                 {
                     b.HasOne("VypusknykPlus.Application.Entities.Order", "Order")
@@ -4439,6 +4487,8 @@ namespace VypusknykPlus.Application.Migrations
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Order", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
 
                     b.Navigation("Waybill");
                 });

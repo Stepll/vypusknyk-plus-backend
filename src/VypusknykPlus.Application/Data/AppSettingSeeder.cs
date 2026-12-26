@@ -19,6 +19,12 @@ public static class AppSettingSeeder
             new() { Key = "production_days",         Value = "7",     Type = "number",  Group = "orders",      Label = "Орієнтовний термін виготовлення",       Description = "Стандартна кількість робочих днів на виготовлення", UpdatedAt = now },
             new() { Key = "production_days_peak",    Value = "14",    Type = "number",  Group = "orders",      Label = "Термін виготовлення (сезонний)",        Description = "Кількість днів у пік сезону (травень–червень)", UpdatedAt = now },
 
+            // payment: test account, UA00 is never a real one
+            new() { Key = "payment_recipient", Value = "ТЕСТОВИЙ ОТРИМУВАЧ",                Type = "string", Group = "payment", Label = "Отримувач",      UpdatedAt = now },
+            new() { Key = "payment_iban",      Value = "UA000000000000000000000000000",      Type = "string", Group = "payment", Label = "IBAN",           Description = "Поки IBAN починається з UA00, покупець бачить попередження, що реквізити тестові", UpdatedAt = now },
+            new() { Key = "payment_tax_id",    Value = "0000000000",                         Type = "string", Group = "payment", Label = "ЄДРПОУ / ІПН",  UpdatedAt = now },
+            new() { Key = "payment_bank",      Value = "Тестовий банк",                      Type = "string", Group = "payment", Label = "Банк",           UpdatedAt = now },
+
             // store
             new() { Key = "catalog_enabled",             Value = "true",                                            Type = "boolean", Group = "store", Label = "Каталог увімкнено",                   UpdatedAt = now },
             new() { Key = "constructor_enabled",         Value = "true",                                            Type = "boolean", Group = "store", Label = "Конструктор увімкнено",               UpdatedAt = now },

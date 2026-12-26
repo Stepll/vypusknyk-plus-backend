@@ -18,6 +18,6 @@ public class NovaPoshtaController(INovaPoshtaService novaPoshta) : ControllerBas
 
     [HttpGet("price")]
     public async Task<ActionResult<NovaPoshtaPrice>> Price(
-        [FromQuery] Guid cityRef, [FromQuery] decimal amount, [FromQuery] bool cod, [FromQuery] bool postomat, CancellationToken ct) =>
-        Ok(await novaPoshta.GetPriceAsync(cityRef, amount, cod, postomat, ct));
+        [FromQuery] Guid cityRef, [FromQuery] decimal amount, [FromQuery] bool cod, [FromQuery] decimal? afterpayment, [FromQuery] bool postomat, CancellationToken ct) =>
+        Ok(await novaPoshta.GetPriceAsync(cityRef, amount, afterpayment ?? (cod ? amount : 0), postomat, ct));
 }

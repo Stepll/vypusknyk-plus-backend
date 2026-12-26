@@ -189,7 +189,8 @@ public class OrderService : IOrderService
 
         if (!string.IsNullOrEmpty(toEmail))
         {
-            var mail = new OrderEmail(request.Recipient.FullName, orderNumber, total, paymentMethod.Slug, paymentMethod.Name, order.FreeDelivery);
+            var mail = new OrderEmail(request.Recipient.FullName, orderNumber, total, paymentMethod.Slug, paymentMethod.Name, order.FreeDelivery,
+                PaymentRequisites.From(allSettings));
             _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<IEmailService>()
                 .SendOrderConfirmationEmailAsync(toEmail, mail));
         }
@@ -202,6 +203,7 @@ public class OrderService : IOrderService
         .Include(o => o.OrderStatus)
         .Include(o => o.DeliveryMethod)
         .Include(o => o.PaymentMethod)
+        .Include(o => o.Payments)
         .Include(o => o.Waybill);
 
     public async Task<OrderListResponse> GetUserOrdersAsync(long userId)
@@ -313,6 +315,8 @@ public class OrderService : IOrderService
         },
         Payment = o.PaymentMethod?.Slug ?? string.Empty,
         PaymentName = o.PaymentMethod?.Name ?? string.Empty,
+        RequiredPrepayment = OrderPayment.Required(o.PaymentMethod?.Slug, o.Total),
+        PaidAmount = o.Payments.Sum(p => p.Amount),
         Comment = o.Comment
     };
 }

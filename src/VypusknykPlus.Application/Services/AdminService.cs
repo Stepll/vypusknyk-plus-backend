@@ -24,7 +24,7 @@ public class AdminService : IAdminService
         _background = background;
     }
 
-    public async Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status)
+    public async Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status, bool awaitingPayment = false)
     {
         var query = _db.Orders
             .Include(o => o.Items)
@@ -34,11 +34,18 @@ public class AdminService : IAdminService
             .Include(o => o.Promotion)
             .Include(o => o.PromoCode)
             .Include(o => o.Waybill)
+            .Include(o => o.Payments)
             .AsNoTracking()
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(o => o.OrderStatus.Name == status);
+
+        // The same rule as OrderPayment.Required, in a form the database understands
+        if (awaitingPayment)
+            query = query.Where(o => !o.OrderStatus.IsFinal && o.Payments.Sum(p => p.Amount) <
+                (o.PaymentMethod.Slug == PaymentMethod.Prepay50 ? Math.Ceiling(o.Total / 2)
+                    : o.PaymentMethod.Slug == PaymentMethod.Prepay100 || o.PaymentMethod.Slug == PaymentMethod.Online ? o.Total : 0));
 
         var total = await query.CountAsync();
         var items = await query
@@ -66,6 +73,7 @@ public class AdminService : IAdminService
             .Include(o => o.Promotion)
             .Include(o => o.PromoCode)
             .Include(o => o.Waybill)
+            .Include(o => o.Payments)
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id);
 
@@ -763,6 +771,9 @@ public class AdminService : IAdminService
             WarehouseRef = o.Delivery.WarehouseRef,
         },
         Waybill = WaybillService.Map(o.Waybill),
+        RequiredPrepayment = OrderPayment.Required(o.PaymentMethod?.Slug, o.Total),
+        PaidAmount = o.Payments.Sum(p => p.Amount),
+        Payments = o.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.Id).Select(OrderPaymentService.Map).ToList(),
         Items = o.Items.Select(i => new AdminOrderItemResponse
         {
             Id = i.Id,

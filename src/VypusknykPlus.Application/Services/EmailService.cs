@@ -56,11 +56,12 @@ public class EmailService : IEmailService
 
     public static string OrderBody(OrderEmail o)
     {
-        const string requisites = "Реквізити надішле менеджер, коли підтвердить замовлення.";
+        var prepayment = OrderPayment.Required(o.PaymentSlug, o.Total);
+        var requisites = o.Requisites?.ToHtml(o.OrderNumber) ?? "<p>Реквізити надішле менеджер, коли підтвердить замовлення.</p>";
         var note = o.PaymentSlug switch
         {
-            PaymentMethod.Prepay50 => $"<p>Передоплата: <strong>{Math.Ceiling(o.Total / 2):0} грн</strong>. {requisites}</p>",
-            PaymentMethod.Prepay100 => $"<p>{requisites}</p>",
+            PaymentMethod.Prepay50 => $"<p>Передоплата: <strong>{prepayment:0.##} грн</strong>, решта {o.Total - prepayment:0.##} грн накладним платежем при отриманні.</p>{requisites}",
+            PaymentMethod.Prepay100 => requisites,
             _ => "",
         };
         var delivery = o.FreeDelivery ? "<p>Доставка: <strong>безкоштовно</strong></p>" : "";

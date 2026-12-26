@@ -31,6 +31,7 @@ public class Order : BaseEntity
     public User? User { get; set; }
 
     public ICollection<OrderItem> Items { get; set; } = [];
+    public ICollection<OrderPayment> Payments { get; set; } = [];
 
     public long? PromotionId { get; set; }
     public Promotion? Promotion { get; set; }

@@ -278,7 +278,18 @@ public class WaybillTests
         var body = EmailService.OrderBody(order);
         Assert.DoesNotContain("<b>Оля", body);
         Assert.Contains("751 грн", body);
+        Assert.Contains("решта 750 грн", body);
         Assert.Contains("безкоштовно", body);
+        Assert.Contains("Реквізити надішле менеджер", body);
+
+        var settings = new Dictionary<string, string> { ["payment_iban"] = "UA00 0000", ["payment_recipient"] = "<b>ФОП" };
+        body = EmailService.OrderBody(order with { Requisites = PaymentRequisites.From(settings) });
+        Assert.Contains("не сплачуйте", body);
+        Assert.Contains("Оплата замовлення ВП-7", body);
+        Assert.DoesNotContain("<b>ФОП", body);
+        settings["payment_iban"] = "UA213223130000026007233566001";
+        Assert.DoesNotContain("не сплачуйте", EmailService.OrderBody(order with { Requisites = PaymentRequisites.From(settings) }));
+        Assert.Null(PaymentRequisites.From(new Dictionary<string, string>()));
 
         body = EmailService.OrderBody(order with { PaymentSlug = "cod", PaymentName = "Накладний платіж", FreeDelivery = false });
         Assert.DoesNotContain("Реквізити", body);
@@ -293,12 +304,13 @@ public class WaybillTests
     {
         Create($$"""{"afterpayment":"{{mode}}",{{Sender}}}""");
         var np = new NovaPoshtaService(new HttpClient(_np), _db, new MemoryCache(new MemoryCacheOptions()));
-        Assert.Equal(96.5m, (await np.GetPriceAsync(Guid.NewGuid(), 1299.5m, cod, postomat: false)).Delivery);
+        Assert.Equal(96.5m, (await np.GetPriceAsync(Guid.NewGuid(), 1299.5m, cod ? 649.2m : 0, postomat: false)).Delivery);
 
         var sent = _np.Calls["InternetDocument.getDocumentPrice"];
         Assert.Equal(("city-1", "1300"), (sent.GetProperty("CitySender").GetString(), sent.GetProperty("Cost").GetString()));
-        Assert.Equal(expected, sent.TryGetProperty("RedeliveryCalculate", out _));
-        await Assert.ThrowsAsync<ArgumentException>(() => np.GetPriceAsync(Guid.NewGuid(), 0, cod, false));
+        Assert.Equal(expected, sent.TryGetProperty("RedeliveryCalculate", out var transfer));
+        if (expected) Assert.Equal("650", transfer.GetProperty("Amount").GetString());
+        await Assert.ThrowsAsync<ArgumentException>(() => np.GetPriceAsync(Guid.NewGuid(), 0, 0, false));
     }
 
     [Theory]

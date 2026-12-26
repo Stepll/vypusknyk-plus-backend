@@ -23,7 +23,7 @@ public class AuditInterceptor : SaveChangesInterceptor
         typeof(RibbonColor), typeof(RibbonMaterial), typeof(RibbonPrintColor),
         typeof(RibbonFont), typeof(RibbonPrintType), typeof(RibbonEmblem),
         typeof(ConstructorIncompatibility), typeof(ConstructorForcedText),
-        typeof(Promotion), typeof(PromoCode), typeof(UserTask),
+        typeof(Promotion), typeof(PromoCode), typeof(UserTask), typeof(OrderPayment),
     ];
 
     private static readonly HashSet<string> ExcludedFields =

@@ -3,7 +3,8 @@ namespace VypusknykPlus.Application.Services;
 public record ParcelEmail(
     string FullName, string OrderNumber, string WaybillNumber, string? City, string? Warehouse, string? EstimatedDelivery, decimal Afterpayment, bool SenderPays = false);
 
-public record OrderEmail(string FullName, string OrderNumber, decimal Total, string PaymentSlug, string PaymentName, bool FreeDelivery);
+public record OrderEmail(string FullName, string OrderNumber, decimal Total, string PaymentSlug, string PaymentName, bool FreeDelivery,
+    PaymentRequisites? Requisites = null);
 
 public interface IEmailService
 {

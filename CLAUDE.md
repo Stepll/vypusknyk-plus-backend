@@ -504,6 +504,8 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - **Відмова** (коди 102, 103, 105) запускає тригер сповіщень `parcel_refused`.
 - **Орієнтовна ціна**: `GET /api/v1/nova-poshta/price?cityRef=&amount=&cod=&postomat=`, посилка 2 кг. Текст пошуку міста чистить `NovaPoshtaSearch`: один зайвий символ НП вважає помилкою.
 - Для HTTP-клієнта НП вимкнено логи: адреса етикетки містить API-ключ.
+- **Облік оплати** (`OrderPayments`, `OrderPaymentService`): `POST /api/v1/admin/orders/{id}/payments`, `DELETE .../payments/{paymentId}`, фільтр списку `?awaitingPayment=true`. Скільки треба до виробництва: `OrderPayment.Required` (`prepay-50` → половина з округленням угору, `prepay-100` → усе, `cod` → 0); те саме правило повторене в запиті `AdminService.GetOrdersAsync`. Решта за `prepay-50` іде накладним платежем.
+- **Реквізити**: налаштування `payment_*` (публічні), у листі їх показує `PaymentRequisites`. IBAN з `UA00` означає тестові, порожній: «надішле менеджер».
 - **API-ключ доставки** лежить у `DeliveryMethod.Settings` і назовні не віддається: публічний API дає `{}`, адмінка бачить лише `hasApiKey`, журнал змін його маскує (`DeliverySettings`).
 - **Фонові задачі**: `IBackgroundTaskRunner.Run(назва, sp => ...)`, власний scope і лог помилок. Голий `Task.Run` не використовувати.
 - **Телефони** зберігаються лише як `+380XXXXXXXXX`: будь-який запис проходить через `PhoneNumber.Normalize`. Номер унікальний серед усіх користувачів і гостей, зайнятий номер дає 400 з поясненням.
@@ -558,6 +560,7 @@ docker start prod-api-1
 
 ## TODO
 
+- [ ] **ПЕРЕД ВИХОДОМ НА ПРОД НАГАДАТИ КОРИСТУВАЧУ: замінити тестові реквізити** на справжні (адмінка → Налаштування магазину → «Реквізити для оплати»). Поки IBAN починається з `UA00`, покупець бачить «Реквізити тестові, не сплачуйте за ними».
 - [ ] CORS: додати admin Vercel URL до `Cors:AllowedOrigins`
 - [ ] Домен: купити домен, оновити Nginx + Let's Encrypt
 - [ ] Зображення продуктів: завантажити реальні фото через admin panel
