@@ -35,6 +35,7 @@ public class AdminService : IAdminService
             .Include(o => o.PromoCode)
             .Include(o => o.Waybill)
             .Include(o => o.Payments)
+            .Include(o => o.User)
             .AsNoTracking()
             .AsQueryable();
 
@@ -73,7 +74,9 @@ public class AdminService : IAdminService
             .Include(o => o.Promotion)
             .Include(o => o.PromoCode)
             .Include(o => o.Waybill)
+            .Include(o => o.CustomerEmails)
             .Include(o => o.Payments)
+            .Include(o => o.User)
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id);
 
@@ -118,6 +121,8 @@ public class AdminService : IAdminService
         var (orderId, orderNumber, statusName) = (order.Id, order.OrderNumber, orderStatus.Name);
         _ = _background.Run("order status notification", sp => sp.GetRequiredService<INotificationService>()
             .OnOrderStatusChangedAsync(orderId, orderNumber, statusName, context));
+        if (statusName != previousStatus)
+            _ = _background.Run("order status email", sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(orderId, statusName));
     }
 
     public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize)
@@ -751,7 +756,7 @@ public class AdminService : IAdminService
         FreeDelivery = o.FreeDelivery,
         IsAnonymous = o.IsAnonymous,
         UserId = o.UserId,
-        Email = o.Email,
+        Email = o.ContactEmail,
         Comment = o.Comment,
         Payment = o.PaymentMethod?.Slug ?? string.Empty,
         PaymentMethodName = o.PaymentMethod?.Name ?? string.Empty,
@@ -774,6 +779,8 @@ public class AdminService : IAdminService
         RequiredPrepayment = OrderPayment.Required(o.PaymentMethod?.Slug, o.Total),
         PaidAmount = o.Payments.Sum(p => p.Amount),
         Payments = o.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.Id).Select(OrderPaymentService.Map).ToList(),
+        CustomerEmails = o.CustomerEmails.OrderBy(e => e.SentAt)
+            .Select(e => new CustomerEmailResponse { Kind = e.Kind, SentAt = e.SentAt }).ToList(),
         Items = o.Items.Select(i => new AdminOrderItemResponse
         {
             Id = i.Id,

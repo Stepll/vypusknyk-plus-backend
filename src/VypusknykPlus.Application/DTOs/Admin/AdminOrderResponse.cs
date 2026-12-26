@@ -35,6 +35,7 @@ public class AdminOrderResponse
     public decimal RequiredPrepayment { get; set; }
     public decimal PaidAmount { get; set; }
     public List<OrderPaymentResponse> Payments { get; set; } = [];
+    public List<CustomerEmailResponse> CustomerEmails { get; set; } = [];
     public List<AdminOrderItemResponse> Items { get; set; } = [];
 
     // Discounts

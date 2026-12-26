@@ -180,20 +180,7 @@ public class OrderService : IOrderService
         _ = _background.Run("new order notification", sp => sp.GetRequiredService<INotificationService>()
             .OnNewOrderAsync(orderId, orderNumber, notifContext));
 
-        var toEmail = request.Email;
-        if (string.IsNullOrEmpty(toEmail) && userId.HasValue)
-        {
-            var user = await _db.Users.FindAsync(userId.Value);
-            toEmail = user?.Email;
-        }
-
-        if (!string.IsNullOrEmpty(toEmail))
-        {
-            var mail = new OrderEmail(request.Recipient.FullName, orderNumber, total, paymentMethod.Slug, paymentMethod.Name, order.FreeDelivery,
-                PaymentRequisites.From(allSettings));
-            _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<IEmailService>()
-                .SendOrderConfirmationEmailAsync(toEmail, mail));
-        }
+        _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<ICustomerNotifier>().OrderPlacedAsync(orderId));
 
         return MapToResponse(order);
     }

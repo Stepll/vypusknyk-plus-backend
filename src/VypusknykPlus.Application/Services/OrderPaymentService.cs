@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
@@ -11,7 +12,7 @@ public interface IOrderPaymentService
     Task DeleteAsync(long orderId, long paymentId);
 }
 
-public class OrderPaymentService(AppDbContext db) : IOrderPaymentService
+public class OrderPaymentService(AppDbContext db, IBackgroundTaskRunner background) : IOrderPaymentService
 {
     private static readonly TimeZoneInfo Kyiv = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
 
@@ -41,6 +42,12 @@ public class OrderPaymentService(AppDbContext db) : IOrderPaymentService
         };
         db.OrderPayments.Add(payment);
         await db.SaveChangesAsync();
+
+        if (request.NotifyCustomer)
+        {
+            var paymentId = payment.Id;
+            _ = background.Run("payment email", sp => sp.GetRequiredService<ICustomerNotifier>().PaymentReceivedAsync(orderId, paymentId));
+        }
         return Map(payment);
     }
 

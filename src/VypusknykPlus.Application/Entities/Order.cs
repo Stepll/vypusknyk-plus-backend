@@ -22,6 +22,8 @@ public class Order : BaseEntity
     public PaymentMethod PaymentMethod { get; set; } = null!;
 
     public string? Email { get; set; }
+    /// <summary>Where to write to the buyer: the address from the order, else from the account. Needs User loaded.</summary>
+    public string? ContactEmail => !string.IsNullOrEmpty(Email) ? Email : string.IsNullOrEmpty(User?.Email) ? null : User.Email;
     public string? Comment { get; set; }
 
     public bool IsAnonymous { get; set; }
@@ -32,6 +34,7 @@ public class Order : BaseEntity
 
     public ICollection<OrderItem> Items { get; set; } = [];
     public ICollection<OrderPayment> Payments { get; set; } = [];
+    public ICollection<CustomerEmail> CustomerEmails { get; set; } = [];
 
     public long? PromotionId { get; set; }
     public Promotion? Promotion { get; set; }

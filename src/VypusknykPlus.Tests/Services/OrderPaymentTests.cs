@@ -3,6 +3,8 @@ using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
 using VypusknykPlus.Application.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Xunit;
 
 namespace VypusknykPlus.Tests.Services;
@@ -12,12 +14,17 @@ public class OrderPaymentTests
     private static readonly DateOnly Day = new(2026, 12, 1);
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly OrderPaymentService _sut;
+    private readonly Mock<ICustomerNotifier> _notifier = new();
+    private readonly Mock<IBackgroundTaskRunner> _background = new();
 
     public OrderPaymentTests()
     {
         _db.Orders.Add(new Order { Id = 7, OrderNumber = "ВП-7", Total = 1501 });
         _db.SaveChanges();
-        _sut = new OrderPaymentService(_db);
+        _sut = new OrderPaymentService(_db, _background.Object);
+        var services = new ServiceCollection().AddSingleton(_notifier.Object).BuildServiceProvider();
+        _background.Setup(b => b.Run(It.IsAny<string>(), It.IsAny<Func<IServiceProvider, Task>>()))
+            .Returns((string _, Func<IServiceProvider, Task> work) => work(services));
     }
 
     private Task<OrderPaymentResponse> Add(decimal amount, DateOnly? day = null) =>
@@ -43,6 +50,15 @@ public class OrderPaymentTests
 
         await _sut.DeleteAsync(7, first.Id);
         Assert.Equal(750, await _db.OrderPayments.SumAsync(p => p.Amount));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Buyer_IsToldOnlyWhenAsked(bool notify)
+    {
+        var payment = await _sut.AddAsync(7, new() { Amount = 10, PaidOn = Day, NotifyCustomer = notify }, "Адмін");
+        _notifier.Verify(n => n.PaymentReceivedAsync(7, payment.Id), Times.Exactly(notify ? 1 : 0));
     }
 
     [Fact]

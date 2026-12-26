@@ -152,8 +152,8 @@ public partial class WaybillService(
     private async Task NotifyCustomerAsync(OrderWaybill w, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().Include(o => o.User).FirstAsync(o => o.Id == w.OrderId, ct);
-        var email = string.IsNullOrEmpty(order.Email) ? order.User?.Email : order.Email;
-        if (string.IsNullOrEmpty(email))
+        var email = order.ContactEmail;
+        if (email is null)
         {
             w.CustomerNotifiedAt = null;
             await db.SaveChangesAsync(ct);

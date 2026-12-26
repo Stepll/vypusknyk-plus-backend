@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<CustomerEmail> CustomerEmails => Set<CustomerEmail>();
     public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
     public DbSet<OrderWaybill> OrderWaybills => Set<OrderWaybill>();
     public DbSet<OrderStatus> OrderStatuses => Set<OrderStatus>();
@@ -95,6 +96,7 @@ public class AppDbContext : DbContext
         // Global query filter for soft delete
         modelBuilder.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Order>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<CustomerEmail>().HasQueryFilter(e => !e.Order.IsDeleted);
         modelBuilder.Entity<OrderPayment>().HasQueryFilter(e => !e.Order.IsDeleted);
         modelBuilder.Entity<OrderWaybill>().HasQueryFilter(e => !e.Order.IsDeleted);
         modelBuilder.Entity<OrderItem>().HasQueryFilter(e => !e.IsDeleted);

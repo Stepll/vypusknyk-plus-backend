@@ -1,0 +1,154 @@
+using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using VypusknykPlus.Application.Data;
+using VypusknykPlus.Application.Entities;
+
+namespace VypusknykPlus.Application.Services;
+
+/// <summary>E-mails to the buyer about their order. Without an address nothing is sent.</summary>
+public interface ICustomerNotifier
+{
+    Task OrderPlacedAsync(long orderId);
+    Task PaymentReceivedAsync(long orderId, long paymentId);
+    Task StatusChangedAsync(long orderId, string statusName);
+}
+
+public class CustomerNotifier(
+    AppDbContext db, IEmailService email, IAppSettingsService appSettings, IOptions<EmailSettings> emailSettings) : ICustomerNotifier
+{
+    private const string ProductionStatus = "Виробництво";
+    private const string ShippedStatus = "Відправлено";
+
+    public async Task OrderPlacedAsync(long orderId)
+    {
+        var order = await LoadAsync(orderId);
+        var mail = new OrderEmail(order.Recipient.FullName, order.OrderNumber, order.Total, order.PaymentMethod.Slug,
+            order.PaymentMethod.Name, order.FreeDelivery, PaymentRequisites.From(await appSettings.GetPublicAsync()));
+        await SendOnceAsync(order, CustomerEmail.Confirmation, to => email.SendOrderConfirmationEmailAsync(to, mail));
+    }
+
+    public async Task PaymentReceivedAsync(long orderId, long paymentId)
+    {
+        var order = await LoadAsync(orderId);
+        var payment = order.Payments.FirstOrDefault(p => p.Id == paymentId);
+        if (payment is null) return; // entered by mistake and already deleted
+        await SendOnceAsync(order, CustomerEmail.Payment(paymentId), to => email.SendRawEmailAsync(to,
+            $"Оплату замовлення {order.OrderNumber} отримано — Випускник+", Page(order, PaymentText(order, payment.Amount))));
+    }
+
+    public async Task StatusChangedAsync(long orderId, string statusName)
+    {
+        if (statusName is not (ProductionStatus or ShippedStatus)) return;
+        var order = await LoadAsync(orderId);
+
+        if (statusName == ProductionStatus)
+        {
+            var text = ProductionText(order.OrderNumber, ProductionDays(await appSettings.GetPublicAsync()));
+            await SendOnceAsync(order, CustomerEmail.Production, to => email.SendRawEmailAsync(to,
+                $"Замовлення {order.OrderNumber} вже виготовляємо — Випускник+", Page(order, text)));
+        }
+        // With a waybill WaybillService sends its own e-mail with the parcel number
+        else if (order.Waybill is null)
+        {
+            await SendOnceAsync(order, CustomerEmail.Shipped, to => email.SendRawEmailAsync(to,
+                $"Замовлення {order.OrderNumber} відправлено — Випускник+", Page(order, ShippedText(order))));
+        }
+    }
+
+    public static string PaymentText(Order order, decimal amount)
+    {
+        var paid = order.Payments.Sum(p => p.Amount);
+        var required = OrderPayment.Required(order.PaymentMethod.Slug, order.Total);
+        var rest = paid >= order.Total ? "Замовлення оплачене повністю."
+            : paid < required ? $"До виробництва залишилося сплатити на рахунок <strong>{required - paid:0.##} грн</strong>."
+            : $"Решту, <strong>{order.Total - paid:0.##} грн</strong>, ви сплатите накладним платежем при отриманні.";
+        return $"""
+            <p>Ми отримали вашу оплату за замовлення <strong>{E(order.OrderNumber)}</strong>: <strong>{amount:0.##} грн</strong>.</p>
+            <p>{rest}</p>
+            """;
+    }
+
+    public static string ProductionText(string orderNumber, int days) => $"""
+        <p>Ми почали виготовляти ваше замовлення <strong>{E(orderNumber)}</strong>.</p>
+        <p>Орієнтовний строк виготовлення, робочих днів: <strong>{days}</strong>. Напишемо вам, коли відправимо посилку.</p>
+        """;
+
+    public static string ShippedText(Order order)
+    {
+        var address = string.Join(", ", new[] { order.Delivery.City, order.Delivery.Warehouse, order.Delivery.PostalCode }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+        var to = address == "" ? "" : $"<p>Куди: {E(address)}</p>";
+        return $"""
+            <p>Ваше замовлення <strong>{E(order.OrderNumber)}</strong> відправлено.</p>
+            <p>Служба доставки: {E(order.DeliveryMethod.Name)}</p>
+            {to}
+            <p>Номер посилки можна дізнатися в менеджера.</p>
+            """;
+    }
+
+    /// <summary>The same rule as productionDays in shopTerms.ts of the shop.</summary>
+    public static int ProductionDays(IReadOnlyDictionary<string, string> settings)
+    {
+        var peak = settings.TryGetValue("peak_season_mode", out var mode) && mode == "true";
+        return settings.TryGetValue(peak ? "production_days_peak" : "production_days", out var v) && int.TryParse(v, out var days)
+            ? days : peak ? 14 : 7;
+    }
+
+    private string Page(Order order, string text)
+    {
+        // Guests have no page of their own that opens on any device
+        var link = order.User is { IsGuest: false }
+            ? $"""
+                <p style="text-align: center; margin: 30px 0;">
+                    <a href="{emailSettings.Value.FrontendUrl.TrimEnd('/')}/orders/{order.Id}"
+                       style="background-color: #e91e8c; color: white; padding: 12px 30px;
+                              text-decoration: none; border-radius: 6px; font-size: 16px;">
+                        Переглянути замовлення
+                    </a>
+                </p>
+                """
+            : "";
+        return $"""
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2 style="color: #e91e8c;">Випускник+</h2>
+                <p>Вітаємо, {E(order.Recipient.FullName)}!</p>
+                {text}
+                {link}
+                <p style="color: #666; font-size: 14px; margin-top: 30px;">
+                    Дякуємо за замовлення!<br/>Команда Випускник+
+                </p>
+            </div>
+            """;
+    }
+
+    private async Task SendOnceAsync(Order order, string kind, Func<string, Task> send)
+    {
+        var to = order.ContactEmail;
+        if (to is null || await db.CustomerEmails.AnyAsync(e => e.OrderId == order.Id && e.Kind == kind)) return;
+
+        // Saved before sending: the unique index lets only one of two simultaneous calls through
+        var record = new CustomerEmail { OrderId = order.Id, Kind = kind, SentAt = DateTime.UtcNow };
+        db.CustomerEmails.Add(record);
+        try { await db.SaveChangesAsync(); }
+        catch (DbUpdateException) { return; }
+
+        try
+        {
+            await send(to);
+        }
+        catch
+        {
+            db.CustomerEmails.Remove(record);
+            await db.SaveChangesAsync();
+            throw;
+        }
+    }
+
+    private Task<Order> LoadAsync(long orderId) => db.Orders.AsNoTracking()
+        .Include(o => o.User).Include(o => o.PaymentMethod).Include(o => o.DeliveryMethod)
+        .Include(o => o.Payments).Include(o => o.Waybill)
+        .FirstAsync(o => o.Id == orderId);
+
+    private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+}

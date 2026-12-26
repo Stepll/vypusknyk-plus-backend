@@ -744,6 +744,33 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("ConstructorIncompatibilityTargets");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.CustomerEmail", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("CustomerEmails");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Delivery", b =>
                 {
                     b.Property<long>("Id")
@@ -3536,6 +3563,17 @@ namespace VypusknykPlus.Application.Migrations
                     b.Navigation("Rule");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.CustomerEmail", b =>
+                {
+                    b.HasOne("VypusknykPlus.Application.Entities.Order", "Order")
+                        .WithMany("CustomerEmails")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Delivery", b =>
                 {
                     b.HasOne("VypusknykPlus.Application.Entities.Supplier", "Supplier")
@@ -4486,6 +4524,8 @@ namespace VypusknykPlus.Application.Migrations
 
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Order", b =>
                 {
+                    b.Navigation("CustomerEmails");
+
                     b.Navigation("Items");
 
                     b.Navigation("Payments");

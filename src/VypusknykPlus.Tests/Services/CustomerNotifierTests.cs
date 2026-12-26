@@ -1,0 +1,110 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Moq;
+using VypusknykPlus.Application.Data;
+using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services;
+using Xunit;
+
+namespace VypusknykPlus.Tests.Services;
+
+public class CustomerNotifierTests
+{
+    private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+    private readonly Mock<IEmailService> _email = new();
+    private readonly List<(string To, string Subject, string Body)> _sent = [];
+    private readonly CustomerNotifier _sut;
+
+    public CustomerNotifierTests()
+    {
+        _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "50%", Slug = PaymentMethod.Prepay50 });
+        _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "Укрпошта", Slug = "ukrposhta" });
+        _db.Users.AddRange(new User { Id = 1, FullName = "a", Email = "account@example.com" }, new User { Id = 2, FullName = "b", IsGuest = true });
+        Add(7, "buyer@example.com", 2);
+        Add(8, null, 1);
+        Add(9, null, 2);
+        _db.OrderPayments.Add(new OrderPayment { Id = 1, OrderId = 7, Amount = 751 });
+        _db.SaveChanges();
+
+        _email.Setup(e => e.SendRawEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string to, string subject, string body) => _sent.Add((to, subject, body))).Returns(Task.CompletedTask);
+        var settings = new Mock<IAppSettingsService>();
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["production_days"] = "9" });
+        _sut = new CustomerNotifier(_db, _email.Object, settings.Object, Options.Create(new EmailSettings { FrontendUrl = "https://shop/" }));
+    }
+
+    private void Add(long id, string? email, long userId) => _db.Orders.Add(new Order
+    {
+        Id = id, OrderNumber = $"ВП-{id}", Email = email, UserId = userId, Total = 1501, PaymentMethodId = 1, DeliveryMethodId = 1,
+        Recipient = new() { FullName = "<b>Оля</b>", Phone = "1" }, Delivery = new() { PostalCode = "21000" },
+    });
+
+    [Fact]
+    public async Task Production_IsSentOnce_WithDays_ToGuestAndAccount()
+    {
+        await _sut.StatusChangedAsync(7, "Виробництво");
+        await _sut.StatusChangedAsync(7, "Виробництво");
+        await _sut.StatusChangedAsync(8, "Виробництво");
+        await _sut.StatusChangedAsync(9, "Виробництво");
+
+        Assert.Equal(["buyer@example.com", "account@example.com"], _sent.Select(s => s.To));
+        Assert.Contains("<strong>9</strong>", _sent[0].Body);
+        Assert.DoesNotContain("<b>Оля", _sent[0].Body);
+        Assert.DoesNotContain("https://shop", _sent[0].Body);
+        Assert.Contains("https://shop/orders/8", _sent[1].Body);
+        Assert.Equal(2, await _db.CustomerEmails.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("Прийнято", false, false)]
+    [InlineData("Доставлено", false, false)]
+    [InlineData("Відправлено", false, true)]
+    [InlineData("Відправлено", true, false)] // the waybill has its own e-mail
+    public async Task Shipped_OnlyWithoutWaybill(string status, bool waybill, bool sent)
+    {
+        if (waybill) _db.OrderWaybills.Add(new OrderWaybill { OrderId = 7, Number = "1" });
+        await _db.SaveChangesAsync();
+
+        await _sut.StatusChangedAsync(7, status);
+        Assert.Equal(sent, _sent.Count == 1);
+        if (sent) Assert.Contains("21000", _sent[0].Body);
+    }
+
+    [Fact]
+    public async Task FailedSending_CanBeRepeated()
+    {
+        _email.Setup(e => e.SendRawEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).ThrowsAsync(new InvalidOperationException());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.StatusChangedAsync(7, "Виробництво"));
+        Assert.Empty(_db.CustomerEmails);
+    }
+
+    [Fact]
+    public async Task Payment_And_Confirmation()
+    {
+        await _sut.PaymentReceivedAsync(7, 1);
+        await _sut.PaymentReceivedAsync(7, 99);
+        Assert.Contains("751 грн", Assert.Single(_sent).Body);
+        Assert.Contains("750 грн</strong>, ви сплатите накладним", _sent[0].Body);
+
+        await _sut.OrderPlacedAsync(7);
+        _email.Verify(e => e.SendOrderConfirmationEmailAsync("buyer@example.com", It.Is<OrderEmail>(o => o.Total == 1501 && o.PaymentSlug == "prepay-50")), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("prepay-50", 700, "залишилося сплатити на рахунок <strong>51 грн")]
+    [InlineData("prepay-50", 1501, "оплачене повністю")]
+    [InlineData("prepay-100", 1500, "залишилося сплатити на рахунок <strong>1 грн")]
+    [InlineData("cod", 100, "<strong>1401 грн</strong>, ви сплатите")]
+    public void PaymentText_SaysWhatIsLeft(string slug, decimal paid, string expected) =>
+        Assert.Contains(expected, CustomerNotifier.PaymentText(new Order
+        {
+            Total = 1501, PaymentMethod = new() { Slug = slug }, Payments = [new() { Amount = paid }],
+        }, paid));
+
+    [Fact]
+    public void ProductionDays_LongerInPeakSeason()
+    {
+        Assert.Equal(7, CustomerNotifier.ProductionDays(new Dictionary<string, string>()));
+        Assert.Equal(12, CustomerNotifier.ProductionDays(new Dictionary<string, string> { ["peak_season_mode"] = "true", ["production_days_peak"] = "12" }));
+    }
+}
