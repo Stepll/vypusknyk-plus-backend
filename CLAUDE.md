@@ -557,7 +557,7 @@ docker logs prod-api-1 --tail 50
 - Сервер: `vmi3229320` (IP: `75.119.152.4`), Contabo VPS
 - Docker Compose: api + db (PostgreSQL) + minio
 - **Автоміграції**: `MigrateAsync()` в `Program.cs` при старті
-- Nginx: reverse proxy + HTTPS (sslip.io), `client_max_body_size 15m`, `/storage/` → MinIO :9000
+- Nginx: reverse proxy + HTTPS (sslip.io), `client_max_body_size 15m`, `/storage/` → MinIO :9000. Порти 8080, 9000, 9001 відкриті лише для 127.0.0.1, nginx передає `X-Forwarded-For $remote_addr` (за ним рахується ліміт). Вхід на сервер тільки за SSH-ключем, працює fail2ban. Консоль MinIO: `ssh -L 9001:127.0.0.1:9001`. Образ MinIO з Docker Hub прибрали, копія лежить у /root на сервері
 
 **Скинути БД на сервері:**
 ```bash
