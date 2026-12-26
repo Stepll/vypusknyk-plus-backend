@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.DTOs.Promotions;
 using VypusknykPlus.Application.Services;
 
@@ -23,6 +25,7 @@ public class PromotionsController(IPromotionService promotions) : ControllerBase
     }
 
     [HttpPost("activate")]
+    [EnableRateLimiting(RateLimits.Promo)]
     [Authorize]
     public async Task<ActionResult<PromoCodeCardResponse>> Activate([FromBody] ActivatePromoCodeRequest request)
     {
@@ -32,6 +35,7 @@ public class PromotionsController(IPromotionService promotions) : ControllerBase
     }
 
     [HttpPost("calculate")]
+    [EnableRateLimiting(RateLimits.Lookup)]
     public async Task<ActionResult<CalculateDiscountResponse>> Calculate([FromBody] CalculateDiscountRequest request)
     {
         long? userId = User.Identity?.IsAuthenticated == true ? GetUserIdOrNull() : null;

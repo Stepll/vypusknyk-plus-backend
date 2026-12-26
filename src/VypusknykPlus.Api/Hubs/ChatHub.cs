@@ -13,11 +13,13 @@ public class ChatHub : Hub
 
     private readonly IChatService _chatService;
     private readonly IAdminAccessService _access;
+    private readonly AttemptLimiter _attempts;
 
-    public ChatHub(IChatService chatService, IAdminAccessService access)
+    public ChatHub(IChatService chatService, IAdminAccessService access, AttemptLimiter attempts)
     {
         _chatService = chatService;
         _access = access;
+        _attempts = attempts;
     }
 
     public override async Task OnConnectedAsync()
@@ -47,6 +49,8 @@ public class ChatHub : Hub
 
         var senderType = IsAdmin() ? ChatSenderType.Admin : ChatSenderType.User;
         var senderId = GetCallerId();
+        if (senderType == ChatSenderType.User && !_attempts.TryAdd("chat", senderId.ToString(), 20, TimeSpan.FromMinutes(1)))
+            throw new HubException("Забагато повідомлень. Зачекайте хвилину");
 
         var message = await _chatService.SaveMessageAsync(conversationId, senderType, senderId, text);
         var summary = await _chatService.GetConversationSummaryAsync(conversationId);

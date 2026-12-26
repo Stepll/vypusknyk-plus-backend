@@ -9,7 +9,8 @@ public class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequ
     {
         RuleFor(x => x.FullName)
             .NotEmpty().WithMessage("Ім'я обов'язкове")
-            .MaximumLength(200);
+            .MaximumLength(PersonName.MaxLength).WithMessage("Ім'я задовге")
+            .Must(PersonName.IsSafe).WithMessage(PersonName.FormatMessage);
 
         RuleFor(x => x.Phone)
             .Must(PhoneNumber.IsValid).WithMessage(PhoneNumber.FormatMessage)

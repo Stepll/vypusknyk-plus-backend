@@ -87,46 +87,6 @@ public class ProductService : IProductService
         return MapToResponse(product);
     }
 
-    public async Task<ProductResponse> UploadImageAsync(long productId, Stream imageStream, string contentType)
-    {
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Subcategory)
-            .FirstOrDefaultAsync(p => p.Id == productId)
-            ?? throw new KeyNotFoundException($"Product {productId} not found");
-
-        // Delete old image if replacing with a different format
-        if (!string.IsNullOrEmpty(product.ImageKey))
-            await _imageService.DeleteAsync(product.ImageKey);
-
-        var key = await _imageService.UploadProductImageAsync(productId, imageStream, contentType);
-        product.ImageKey = key;
-        product.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-
-        _logger.LogInformation("Image updated for product {ProductId}", productId);
-        return MapToResponse(product);
-    }
-
-    public async Task<ProductResponse> DeleteImageAsync(long productId)
-    {
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Subcategory)
-            .FirstOrDefaultAsync(p => p.Id == productId)
-            ?? throw new KeyNotFoundException($"Product {productId} not found");
-
-        if (!string.IsNullOrEmpty(product.ImageKey))
-        {
-            await _imageService.DeleteAsync(product.ImageKey);
-            product.ImageKey = null;
-            product.UpdatedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
-        }
-
-        return MapToResponse(product);
-    }
-
     private ProductResponse MapToResponse(Product p) => new()
     {
         Id = p.Id,

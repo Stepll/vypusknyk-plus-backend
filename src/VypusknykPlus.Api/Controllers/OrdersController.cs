@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
+using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.DTOs.Orders;
 using VypusknykPlus.Application.Services;
 
@@ -21,9 +23,9 @@ public class OrdersController : ControllerBase
     }
 
     private long GetUserId() => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    private string GetUserEmail() => User.FindFirstValue(ClaimTypes.Email)!;
 
     [HttpPost]
+    [EnableRateLimiting(RateLimits.Order)]
     [AllowAnonymous]
     public async Task<ActionResult<OrderResponse>> Create([FromBody] CreateOrderRequest request)
     {
@@ -34,6 +36,7 @@ public class OrdersController : ControllerBase
 
     /// <summary>Current prices for cart items, in the same order.</summary>
     [HttpPost("quote")]
+    [EnableRateLimiting(RateLimits.Lookup)]
     [AllowAnonymous]
     public async Task<ActionResult<List<QuoteItemResponse>>> Quote([FromBody] QuoteRequest request)
     {
@@ -60,6 +63,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpGet("guest/{guestToken}")]
+    [EnableRateLimiting(RateLimits.Lookup)]
     [AllowAnonymous]
     public async Task<ActionResult<OrderListResponse>> GetGuestOrders(string guestToken)
     {
@@ -70,7 +74,7 @@ public class OrdersController : ControllerBase
     [HttpPost("claim")]
     public async Task<IActionResult> ClaimGuestOrders([FromBody] ClaimGuestOrdersRequest request)
     {
-        await _orderService.ClaimGuestOrdersAsync(GetUserId(), GetUserEmail(), request.GuestToken);
+        await _orderService.ClaimGuestOrdersAsync(GetUserId(), request.GuestToken);
         return NoContent();
     }
 }

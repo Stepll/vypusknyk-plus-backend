@@ -62,7 +62,8 @@ public class CreateOrderRecipientRequestValidator : AbstractValidator<CreateOrde
     {
         RuleFor(x => x.FullName)
             .NotEmpty().WithMessage("Вкажіть ПІБ")
-            .MaximumLength(200);
+            .MaximumLength(PersonName.MaxLength).WithMessage("ПІБ задовге")
+            .Must(PersonName.IsSafe).WithMessage(PersonName.FormatMessage);
 
         RuleFor(x => x.Phone)
             .NotEmpty().WithMessage("Вкажіть номер телефону")

@@ -48,6 +48,10 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 // No request logging: the label URL contains the Nova Poshta key
 builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
+// No request logging: the check URL contains the buyer's Google token
+builder.Services.AddHttpClient<IGoogleAccounts, GoogleAccounts>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
+builder.Services.AddSingleton<AttemptLimiter>();
+builder.Services.AddRateLimits();
 builder.Services.AddScoped<IWaybillService, WaybillService>();
 builder.Services.AddScoped<ICustomerNotifier, CustomerNotifier>();
 builder.Services.AddScoped<IOrderPaymentService, OrderPaymentService>();
@@ -245,6 +249,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 // --- Middleware pipeline ---
+app.UseForwardedHeaders();
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<MaintenanceMiddleware>();
@@ -257,6 +262,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapHealthChecks("/healthz");
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

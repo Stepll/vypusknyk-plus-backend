@@ -36,6 +36,7 @@ public class ExceptionHandlingMiddleware
         {
             ArgumentException => HttpStatusCode.BadRequest,
             KeyNotFoundException => HttpStatusCode.NotFound,
+            TooManyRequestsException => HttpStatusCode.TooManyRequests,
             ForbiddenException => HttpStatusCode.Forbidden,
             NovaPoshtaException => HttpStatusCode.ServiceUnavailable,
             UnauthorizedAccessException => HttpStatusCode.Unauthorized,

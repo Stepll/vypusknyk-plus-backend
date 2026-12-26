@@ -93,11 +93,13 @@ public class OrderService : IOrderService
         // Lets a customer without an account see the order on the same device
         var guestToken = userId.HasValue ? null : request.GuestToken;
 
+        // Discounts and promo cards belong to the signed-in buyer, a typed phone does not open them
+        var accountId = userId;
         request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
         if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
             userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
 
-        var discount = await _promotions.CalculateDiscountAsync(originalTotal, request.UserPromoCardId, userId, cartItems);
+        var discount = await _promotions.CalculateDiscountAsync(originalTotal, request.UserPromoCardId, accountId, cartItems);
         var total = discount.FinalTotal;
 
         var allSettings = await _appSettings.GetPublicAsync();
@@ -220,6 +222,8 @@ public class OrderService : IOrderService
 
     public async Task<OrderListResponse> GetGuestOrdersAsync(string guestToken)
     {
+        if (string.IsNullOrWhiteSpace(guestToken)) return new OrderListResponse();
+
         var orders = await FullOrders()
             .Where(o => o.GuestToken == guestToken)
             .OrderByDescending(o => o.CreatedAt)
@@ -228,11 +232,22 @@ public class OrderService : IOrderService
         return new OrderListResponse { Items = orders.Select(MapToResponse).ToList() };
     }
 
-    public async Task ClaimGuestOrdersAsync(long userId, string userEmail, string? guestToken)
+    /// <summary>
+    /// Moves orders made without an account to the buyer's account. Proof that they are the buyer's own:
+    /// the token kept on the same device, or the same e-mail if the account has confirmed it.
+    /// </summary>
+    public async Task ClaimGuestOrdersAsync(long userId, string? guestToken)
     {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.IsGuest);
+        if (user is null) return;
+
+        var token = string.IsNullOrWhiteSpace(guestToken) ? null : guestToken;
+        var email = user.IsEmailVerified && !string.IsNullOrWhiteSpace(user.Email) ? user.Email.ToLowerInvariant() : null;
+        if (token is null && email is null) return;
+
         var orders = await _db.Orders
-            .Where(o => o.UserId == null && (o.GuestToken == guestToken || o.Email == userEmail)
-                || guestToken != null && o.GuestToken == guestToken && o.User!.IsGuest)
+            .Where(o => o.UserId == null || o.User!.IsGuest)
+            .Where(o => token != null && o.GuestToken == token || email != null && o.Email != null && o.Email.ToLower() == email)
             .ToListAsync();
 
         foreach (var order in orders)
@@ -248,14 +263,18 @@ public class OrderService : IOrderService
         }
     }
 
-    private async Task<long> FindOrCreateGuestUserAsync(string phone, string fullName)
+    /// <summary>
+    /// Null when the phone belongs to an account: whoever typed it is not signed in,
+    /// so the order must not touch that account's orders, promo codes and tasks.
+    /// </summary>
+    private async Task<long?> FindOrCreateGuestUserAsync(string phone, string fullName)
     {
         var existing = await _db.Users
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.Phone == phone && !u.IsDeleted);
+            .FirstOrDefaultAsync(u => u.Phone == phone);
 
         if (existing is not null)
-            return existing.Id;
+            return existing is { IsGuest: true, IsDeleted: false } ? existing.Id : null;
 
         var guest = new User
         {

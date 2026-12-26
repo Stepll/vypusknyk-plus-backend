@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
@@ -506,8 +507,8 @@ public class AdminService : IAdminService
         var html = $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <h2 style="color: #e91e8c;">Випускник+</h2>
-                <p>Вітаємо, {user.FullName}!</p>
-                {body.Replace("\n", "<br/>")}
+                <p>{EmailService.Greeting(user.FullName)}</p>
+                {WebUtility.HtmlEncode(body).Replace("\n", "<br/>")}
                 <p style="color: #666; font-size: 14px; margin-top: 30px;">
                     З повагою,<br/>Команда Випускник+
                 </p>

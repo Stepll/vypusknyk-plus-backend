@@ -17,7 +17,8 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
             .MinimumLength(6).WithMessage("Пароль має містити щонайменше 6 символів");
 
         RuleFor(x => x.FullName)
-            .MaximumLength(200);
+            .MaximumLength(PersonName.MaxLength).WithMessage("Ім'я задовге")
+            .Must(PersonName.IsSafe).WithMessage(PersonName.FormatMessage);
 
         RuleFor(x => x.Phone)
             .Must(PhoneNumber.IsValid).WithMessage(PhoneNumber.FormatMessage)

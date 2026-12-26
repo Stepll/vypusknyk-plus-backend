@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Services;
 
 namespace VypusknykPlus.Api.Controllers;
@@ -6,6 +8,7 @@ namespace VypusknykPlus.Api.Controllers;
 /// <summary>City and branch search for the checkout. The Nova Poshta key stays on the server.</summary>
 [ApiController]
 [Route("api/v1/nova-poshta")]
+[EnableRateLimiting(RateLimits.Lookup)]
 public class NovaPoshtaController(INovaPoshtaService novaPoshta) : ControllerBase
 {
     [HttpGet("cities")]

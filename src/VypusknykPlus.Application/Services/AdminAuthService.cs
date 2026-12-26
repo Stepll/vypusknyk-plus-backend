@@ -16,25 +16,30 @@ public class AdminAuthService : IAdminAuthService
 {
     private readonly AppDbContext _db;
     private readonly JwtSettings _jwt;
+    private readonly AttemptLimiter _attempts;
     private readonly string? _superAdminEmail;
     private readonly string? _superAdminPassword;
 
-    public AdminAuthService(AppDbContext db, IOptions<JwtSettings> jwt, IConfiguration config)
+    public AdminAuthService(AppDbContext db, IOptions<JwtSettings> jwt, IConfiguration config, AttemptLimiter attempts)
     {
         _db = db;
         _jwt = jwt.Value;
+        _attempts = attempts;
         _superAdminEmail = config["Admin:Email"];
         _superAdminPassword = config["Admin:Password"];
     }
 
     public async Task<AdminAuthResponse> LoginAsync(AdminLoginRequest request)
     {
+        _attempts.AddLogin("admin", request.Email);
+
         // Super admin from env vars
         if (!string.IsNullOrWhiteSpace(_superAdminEmail) &&
             string.Equals(request.Email, _superAdminEmail, StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(_superAdminPassword) &&
             request.Password == _superAdminPassword)
         {
+            _attempts.Reset("admin", request.Email);
             const long superAdminId = 0L;
             return new AdminAuthResponse
             {
@@ -54,6 +59,7 @@ public class AdminAuthService : IAdminAuthService
         if (admin is null || !BCrypt.Net.BCrypt.Verify(request.Password, admin.PasswordHash))
             throw new UnauthorizedAccessException("Невірний email або пароль");
 
+        _attempts.Reset("admin", request.Email);
         admin.LastLoginAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 

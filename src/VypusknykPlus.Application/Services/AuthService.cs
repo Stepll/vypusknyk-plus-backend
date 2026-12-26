@@ -1,10 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,30 +19,34 @@ public class AuthService : IAuthService
     private readonly JwtSettings _jwt;
     private readonly IBackgroundTaskRunner _background;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IGoogleAccounts _google;
+    private readonly AttemptLimiter _attempts;
     private readonly ILogger<AuthService> _logger;
 
-    public AuthService(AppDbContext db, IOptions<JwtSettings> jwt, IBackgroundTaskRunner background, IServiceScopeFactory scopeFactory, ILogger<AuthService> logger)
+    public AuthService(AppDbContext db, IOptions<JwtSettings> jwt, IBackgroundTaskRunner background, IServiceScopeFactory scopeFactory,
+        IGoogleAccounts google, AttemptLimiter attempts, ILogger<AuthService> logger)
     {
         _db = db;
         _jwt = jwt.Value;
         _background = background;
         _scopeFactory = scopeFactory;
+        _google = google;
+        _attempts = attempts;
         _logger = logger;
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request)
     {
+        _attempts.AddLogin("login", request.Email);
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email && !u.IsGuest);
 
         if (user is null || user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             throw new UnauthorizedAccessException("Невірний email або пароль");
 
+        _attempts.Reset("login", request.Email);
         _logger.LogInformation("User {Email} logged in", user.Email);
 
-        var loginEmail = user.Email!;
-        var loginId = user.Id;
-        _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
-            .ClaimGuestOrdersAsync(loginId, loginEmail, null));
+        ClaimOrdersByEmail(user.Id);
 
         return await ToAuthResponse(user);
     }
@@ -56,46 +57,26 @@ public class AuthService : IAuthService
             throw new ArgumentException("Користувач з таким email вже існує");
 
         var phone = PhoneNumber.Normalize(request.Phone);
-        var guestUser = phone is not null
-            ? await _db.Users.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(u => u.Phone == phone && u.IsGuest && !u.IsDeleted)
-            : null;
-        if (guestUser is null) await EnsurePhoneIsFreeAsync(phone, null);
+        await TakePhoneAsync(phone, null);
 
-        User user;
-        if (guestUser is not null)
+        // Always a new account: the phone is not confirmed, so it must not open the guest's orders.
+        // The buyer gets them by the token of the same device or after confirming the e-mail.
+        var user = new User
         {
-            guestUser.IsGuest = false;
-            guestUser.Email = request.Email;
-            guestUser.FullName = request.FullName;
-            guestUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
-            guestUser.UpdatedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
-            user = guestUser;
-            _logger.LogInformation("Guest user {Phone} converted to registered user {Email}", phone, user.Email);
-        }
-        else
-        {
-            user = new User
-            {
-                Email = request.Email,
-                FullName = request.FullName,
-                Phone = phone,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-            _db.Users.Add(user);
-            await _db.SaveChangesAsync();
-            _logger.LogInformation("New user registered: {Email}", user.Email);
-        }
+            Email = request.Email,
+            FullName = request.FullName,
+            Phone = phone,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("New user registered: {Email}", user.Email);
 
         var capturedId = user.Id;
         var capturedEmail = user.Email!;
         var capturedFullName = user.FullName;
-
-        _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
-            .ClaimGuestOrdersAsync(capturedId, capturedEmail, null));
 
         _ = _background.Run("activation email", sp => SendActivationEmailAsync(sp, capturedId, capturedEmail, capturedFullName));
 
@@ -115,12 +96,25 @@ public class AuthService : IAuthService
         return await ToAuthResponse(user);
     }
 
-    // The phone is unique in the database, guests and deleted users included
-    private async Task EnsurePhoneIsFreeAsync(string? phone, long? exceptUserId)
+    /// <summary>
+    /// The phone is unique in the database, deleted users included. A guest gives it up to an account:
+    /// the guest's orders keep the phone of the recipient and stay with the guest.
+    /// </summary>
+    private async Task TakePhoneAsync(string? phone, long? userId)
     {
-        if (phone is not null && await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Phone == phone && u.Id != exceptUserId))
+        if (phone is null) return;
+        var owner = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Phone == phone && u.Id != userId);
+        if (owner is null) return;
+        if (!owner.IsGuest)
             throw new ArgumentException("Цей номер телефону вже використовується. Вкажіть інший або зверніться до нас");
+
+        owner.Phone = null;
+        owner.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
     }
+
+    private void ClaimOrdersByEmail(long userId) =>
+        _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>().ClaimGuestOrdersAsync(userId, null));
 
     private async Task SendActivationEmailInNewScopeAsync(long userId, string email, string fullName)
     {
@@ -163,6 +157,7 @@ public class AuthService : IAuthService
     {
         var user = await _db.Users.FindAsync(userId);
         if (user is null || user.Email is null) return;
+        if (!_attempts.TryAdd("mail", user.Email, 3, TimeSpan.FromMinutes(15))) throw new TooManyRequestsException();
         await SendActivationEmailInNewScopeAsync(user.Id, user.Email, user.FullName);
     }
 
@@ -184,6 +179,7 @@ public class AuthService : IAuthService
         var verifiedUserId = verToken.User.Id;
         _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
             .CheckAndAwardAsync(verifiedUserId, new TaskTrigger { IsEmailVerified = true }));
+        ClaimOrdersByEmail(verifiedUserId);
 
         _logger.LogInformation("Email verified for user {Email}", verToken.User.Email);
     }
@@ -223,7 +219,7 @@ public class AuthService : IAuthService
             ?? throw new KeyNotFoundException("Користувача не знайдено");
 
         var phone = PhoneNumber.Normalize(request.Phone);
-        if (phone != user.Phone) await EnsurePhoneIsFreeAsync(phone, userId);
+        if (phone != user.Phone) await TakePhoneAsync(phone, userId);
 
         user.FullName = request.FullName;
         user.Phone = phone;
@@ -242,9 +238,11 @@ public class AuthService : IAuthService
         var user = await _db.Users.FindAsync(userId)
             ?? throw new KeyNotFoundException("Користувача не знайдено");
 
+        _attempts.AddLogin("password", userId.ToString());
         if (user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
             throw new UnauthorizedAccessException("Невірний поточний пароль");
 
+        _attempts.Reset("password", userId.ToString());
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.UpdatedAt = DateTime.UtcNow;
 
@@ -264,6 +262,9 @@ public class AuthService : IAuthService
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequest request)
     {
+        // Silent like an unknown e-mail: the last letter is still valid
+        if (!_attempts.TryAdd("mail", request.Email, 3, TimeSpan.FromMinutes(15))) return;
+
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
 
         // Always return success to prevent email enumeration
@@ -361,26 +362,27 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request)
     {
-        using var http = new HttpClient();
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", request.AccessToken);
-
-        var googleUser = await http.GetFromJsonAsync<GoogleUserInfo>("https://www.googleapis.com/oauth2/v3/userinfo")
-            ?? throw new UnauthorizedAccessException("Не вдалося отримати дані від Google");
-
-        if (string.IsNullOrEmpty(googleUser.Email))
-            throw new UnauthorizedAccessException("Google акаунт не має email");
+        var googleUser = await _google.GetAsync(request.AccessToken);
+        var googleEmail = googleUser.Email.ToLowerInvariant();
 
         var user = await _db.Users.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.GoogleId == googleUser.Sub && !u.IsDeleted);
+            .FirstOrDefaultAsync(u => u.GoogleId == googleUser.Id && !u.IsDeleted);
 
         if (user is null)
         {
             user = await _db.Users.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(u => u.Email == googleUser.Email && !u.IsGuest && !u.IsDeleted);
+                .FirstOrDefaultAsync(u => u.Email!.ToLower() == googleEmail && !u.IsGuest && !u.IsDeleted);
 
             if (user is not null)
             {
-                user.GoogleId = googleUser.Sub;
+                // Anybody could have registered this e-mail before its owner: their password and sessions must stop working
+                if (!user.IsEmailVerified)
+                {
+                    user.PasswordHash = null;
+                    foreach (var token in await _db.RefreshTokens.Where(t => t.UserId == user.Id && !t.IsRevoked).ToListAsync())
+                        token.IsRevoked = true;
+                }
+                user.GoogleId = googleUser.Id;
                 user.IsEmailVerified = true;
                 user.UpdatedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
@@ -392,7 +394,7 @@ public class AuthService : IAuthService
                 {
                     Email = googleUser.Email,
                     FullName = googleUser.Name ?? googleUser.Email.Split('@')[0],
-                    GoogleId = googleUser.Sub,
+                    GoogleId = googleUser.Id,
                     IsEmailVerified = true,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -407,8 +409,7 @@ public class AuthService : IAuthService
                 var capturedEmail = user.Email!;
                 var capturedFullName = user.FullName;
 
-                _ = _background.Run("claim guest orders", sp => sp.GetRequiredService<IOrderService>()
-            .ClaimGuestOrdersAsync(capturedId, capturedEmail, null));
+                ClaimOrdersByEmail(capturedId);
 
                 var notifContext = new Dictionary<string, string>
                 {
@@ -424,15 +425,8 @@ public class AuthService : IAuthService
             }
         }
 
+        ClaimOrdersByEmail(user.Id);
         return await ToAuthResponse(user);
-    }
-
-    private class GoogleUserInfo
-    {
-        [JsonPropertyName("sub")] public string Sub { get; set; } = string.Empty;
-        [JsonPropertyName("email")] public string Email { get; set; } = string.Empty;
-        [JsonPropertyName("name")] public string? Name { get; set; }
-        [JsonPropertyName("email_verified")] public bool EmailVerified { get; set; }
     }
 
     private static string GenerateSecureToken()

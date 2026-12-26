@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
+using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.DTOs.Auth;
 using VypusknykPlus.Application.Services;
 
@@ -18,6 +20,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<ActionResult<AuthResponse>> Login([FromBody] LoginRequest request)
     {
         var response = await _authService.LoginAsync(request);
@@ -25,6 +28,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimits.Mail)]
     public async Task<ActionResult<AuthResponse>> Register([FromBody] RegisterRequest request)
     {
         var response = await _authService.RegisterAsync(request);
@@ -39,6 +43,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimits.Mail)]
     public async Task<ActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
         await _authService.ForgotPasswordAsync(request);
@@ -46,6 +51,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<ActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
     {
         await _authService.ResetPasswordAsync(request);
@@ -63,6 +69,7 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpPut("password")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
     {
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -71,6 +78,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpGet("verify-email")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<ActionResult> VerifyEmail([FromQuery] string token)
     {
         await _authService.VerifyEmailAsync(token);
@@ -78,6 +86,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("google")]
+    [EnableRateLimiting(RateLimits.Login)]
     public async Task<ActionResult<AuthResponse>> GoogleLogin([FromBody] GoogleLoginRequest request)
     {
         var response = await _authService.GoogleLoginAsync(request);
@@ -86,6 +95,7 @@ public class AuthController : ControllerBase
 
     [Authorize]
     [HttpPost("resend-activation")]
+    [EnableRateLimiting(RateLimits.Mail)]
     public async Task<ActionResult> ResendActivation()
     {
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Data;
@@ -80,6 +81,25 @@ public class AdminAccessTests : IDisposable
             .Where(x => !Attrs<AdminPageAttribute>(x).Any() && !Attrs<AnyAdminAttribute>(x).Any())
             .Select(x => $"{x.t.Name}.{x.m.Name}");
         Assert.Empty(missing);
+    }
+
+    // Everything a customer or a visitor may change. A new endpoint must be added here on purpose or belong to an admin page
+    private static readonly string[] OpenToCustomers =
+    [
+        "AuthController", "AdminAuthController", "OrdersController", "CartController", "PromotionsController",
+        "DesignsController", "BadgeDesignsController", "CertificateDesignsController",
+    ];
+
+    [Fact]
+    public void SharedData_IsChangedOnlyByAdmins()
+    {
+        var open = typeof(AdminPageFilter).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !OpenToCustomers.Contains(t.Name))
+            .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).Select(m => (t, m)))
+            .Where(x => x.m.GetCustomAttributes<HttpMethodAttribute>().Any(a => a.HttpMethods.Any(h => h != "GET")))
+            .Where(x => Attrs<AllowAnonymousAttribute>(x).Any() || !Attrs<AuthorizeAttribute>(x).Any(a => a.Roles == "Admin"))
+            .Select(x => $"{x.t.Name}.{x.m.Name}");
+        Assert.Empty(open);
     }
 
     private static IEnumerable<T> Attrs<T>((Type t, MethodInfo m) x) where T : Attribute =>

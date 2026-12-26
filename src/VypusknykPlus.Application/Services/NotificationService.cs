@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -233,7 +234,9 @@ public class NotificationService : INotificationService
         if (recipients.Count == 0) return;
 
         var subject = ApplyTemplate(config.EmailSubject, context).OrDefault(fallbackSubject);
-        var bodyText = ApplyTemplate(config.EmailMessage, context).OrDefault(fallbackBody ?? fallbackSubject);
+        // The template is written by an admin and may contain HTML, the values come from customers
+        var bodyText = ApplyTemplate(config.EmailMessage, context.ToDictionary(v => v.Key, v => WebUtility.HtmlEncode(v.Value)))
+            .OrDefault(WebUtility.HtmlEncode(fallbackBody ?? fallbackSubject));
         var htmlBody = bodyText.Replace("\n", "<br/>");
 
         foreach (var email in recipients)

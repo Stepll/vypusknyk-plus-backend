@@ -223,9 +223,9 @@ public class OrderPricingTests : IDisposable
         Assert.Empty((await orders.GetGuestOrdersAsync("other")).Items);
         check.Users.Add(new User { Id = 50, FullName = "Покупець", Email = "b@example.com" });
         await check.SaveChangesAsync();
-        await orders.ClaimGuestOrdersAsync(50, "b@example.com", null);
+        await orders.ClaimGuestOrdersAsync(50, null);
         Assert.NotEqual(50, (await check.Orders.SingleAsync()).UserId);
-        await orders.ClaimGuestOrdersAsync(50, "b@example.com", "guest");
+        await orders.ClaimGuestOrdersAsync(50, "guest");
         Assert.Equal(50, (await check.Orders.SingleAsync()).UserId);
 
         Assert.Single(check.DeliveryMethods);

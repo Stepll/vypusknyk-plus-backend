@@ -23,10 +23,15 @@ public class EmailService : IEmailService
     {
         var resetUrl = $"{_settings.FrontendUrl}/reset-password?token={Uri.EscapeDataString(resetToken)}";
 
-        var body = $"""
+        await SendEmailAsync(toEmail, "Відновлення пароля — Випускник+", ResetBody(fullName, resetUrl));
+
+        _logger.LogInformation("Password reset email sent to {Email}", toEmail);
+    }
+
+    public static string ResetBody(string fullName, string resetUrl) => $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <h2 style="color: #e91e8c;">Випускник+</h2>
-                <p>Вітаємо, {fullName}!</p>
+                <p>{Greeting(fullName)}</p>
                 <p>Ви отримали цей лист, тому що запросили відновлення пароля.</p>
                 <p>Натисніть кнопку нижче, щоб встановити новий пароль:</p>
                 <p style="text-align: center; margin: 30px 0;">
@@ -42,10 +47,9 @@ public class EmailService : IEmailService
             </div>
             """;
 
-        await SendEmailAsync(toEmail, "Відновлення пароля — Випускник+", body);
-
-        _logger.LogInformation("Password reset email sent to {Email}", toEmail);
-    }
+    // Names are typed by customers and can be empty
+    public static string Greeting(string? fullName) =>
+        string.IsNullOrWhiteSpace(fullName) ? "Вітаємо!" : $"Вітаємо, {WebUtility.HtmlEncode(fullName.Trim())}!";
 
     public async Task SendOrderConfirmationEmailAsync(string toEmail, OrderEmail order)
     {
@@ -132,10 +136,15 @@ public class EmailService : IEmailService
     {
         var verifyUrl = $"{_settings.FrontendUrl}/verify-email?token={Uri.EscapeDataString(verificationToken)}";
 
-        var body = $"""
+        await SendEmailAsync(toEmail, "Підтвердження email — Випускник+", ActivationBody(fullName, verifyUrl));
+
+        _logger.LogInformation("Activation email sent to {Email}", toEmail);
+    }
+
+    public static string ActivationBody(string fullName, string verifyUrl) => $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <h2 style="color: #e91e8c;">Випускник+</h2>
-                <p>Вітаємо, {fullName}!</p>
+                <p>{Greeting(fullName)}</p>
                 <p>Дякуємо за реєстрацію. Для активації акаунту підтвердіть свою електронну адресу:</p>
                 <p style="text-align: center; margin: 30px 0;">
                     <a href="{verifyUrl}"
@@ -152,11 +161,6 @@ public class EmailService : IEmailService
                 </p>
             </div>
             """;
-
-        await SendEmailAsync(toEmail, "Підтвердження email — Випускник+", body);
-
-        _logger.LogInformation("Activation email sent to {Email}", toEmail);
-    }
 
     public Task SendRawEmailAsync(string toEmail, string subject, string htmlBody)
         => SendEmailAsync(toEmail, subject, htmlBody);

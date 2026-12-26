@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,7 @@ public class AuthServiceTests : IDisposable
 {
     private readonly AppDbContext _db;
     private readonly AuthService _sut;
+    private readonly Mock<IGoogleAccounts> _google = new();
 
     public AuthServiceTests()
     {
@@ -38,6 +40,8 @@ public class AuthServiceTests : IDisposable
             jwtSettings,
             new Mock<IBackgroundTaskRunner>().Object,
             new Mock<IServiceScopeFactory>().Object,
+            _google.Object,
+            new AttemptLimiter(new MemoryCache(new MemoryCacheOptions())),
             new Mock<ILogger<AuthService>>().Object
         );
     }
@@ -190,6 +194,59 @@ public class AuthServiceTests : IDisposable
             .Where(rt => rt.UserId == user.Id)
             .AllAsync(rt => rt.IsRevoked);
         Assert.True(allRevoked);
+    }
+
+    // ── Protection ────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Login_StopsGuessing_EvenWithTheRightPassword()
+    {
+        _db.Users.Add(CreateUser("guess@test.com", "Right123!"));
+        await _db.SaveChangesAsync();
+        Task Try(string password, string email = "guess@test.com") => _sut.LoginAsync(new LoginRequest { Email = email, Password = password });
+
+        // A success starts the count again
+        for (var i = 0; i < 14; i++) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Try("wrong"));
+        await Try("Right123!");
+        for (var i = 0; i < 15; i++) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Try("wrong", i % 2 == 0 ? "guess@test.com" : "nobody@test.com"));
+        for (var i = 0; i < 7; i++) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Try("wrong"));
+        await Assert.ThrowsAsync<TooManyRequestsException>(() => Try("Right123!", " GUESS@test.com"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Try("wrong", "other@test.com"));
+    }
+
+    [Fact]
+    public async Task ForgotPassword_SendsAtMostThreeLettersInARow()
+    {
+        _db.Users.Add(CreateUser("mail@test.com", "Right123!"));
+        await _db.SaveChangesAsync();
+        for (var i = 0; i < 6; i++) await _sut.ForgotPasswordAsync(new ForgotPasswordRequest { Email = "mail@test.com" });
+        Assert.Equal(3, await _db.PasswordResetTokens.CountAsync());
+        Assert.Equal(1, await _db.PasswordResetTokens.CountAsync(t => !t.IsUsed));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Google_DropsPasswordAndSessions_OfAnUnconfirmedAccount(bool confirmed)
+    {
+        var user = CreateUser("Victim@test.com", "Attacker1");
+        user.IsEmailVerified = confirmed;
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        var before = await _sut.LoginAsync(new LoginRequest { Email = "Victim@test.com", Password = "Attacker1" });
+        _google.Setup(g => g.GetAsync("t")).ReturnsAsync(new GoogleAccount("g1", "victim@test.com", "Власник"));
+
+        var result = await _sut.GoogleLoginAsync(new GoogleLoginRequest { AccessToken = "t" });
+
+        Assert.Equal((user.Id, true, "g1"), (result.Id, user.IsEmailVerified, user.GoogleId));
+        Assert.Equal(confirmed, user.PasswordHash is not null);
+        Assert.Equal(!confirmed, (await _db.RefreshTokens.SingleAsync(t => t.Token == before.RefreshToken)).IsRevoked);
+        Assert.False((await _db.RefreshTokens.SingleAsync(t => t.Token == result.RefreshToken)).IsRevoked);
+
+        // The next sign-in keeps a password the owner may have set by then
+        user.PasswordHash = "set later";
+        await _sut.GoogleLoginAsync(new GoogleLoginRequest { AccessToken = "t" });
+        Assert.Equal("set later", user.PasswordHash);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

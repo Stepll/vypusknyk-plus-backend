@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +25,8 @@ public class PhoneTests : IDisposable
         _admin = new AdminService(_db, Mock.Of<IImageService>(), Mock.Of<IEmailService>(), Mock.Of<IBackgroundTaskRunner>());
         _auth = new AuthService(_db,
             Options.Create(new JwtSettings { Key = "super-secret-test-key-that-is-long-enough-for-hmacsha256", Issuer = "i", Audience = "a", ExpirationInMinutes = 15, RefreshTokenExpirationInDays = 30 }),
-            Mock.Of<IBackgroundTaskRunner>(), Mock.Of<IServiceScopeFactory>(), Mock.Of<ILogger<AuthService>>());
+            Mock.Of<IBackgroundTaskRunner>(), Mock.Of<IServiceScopeFactory>(),
+            Mock.Of<IGoogleAccounts>(), new AttemptLimiter(new MemoryCache(new MemoryCacheOptions())), Mock.Of<ILogger<AuthService>>());
     }
 
     public void Dispose() => _db.Dispose();
@@ -100,14 +102,31 @@ public class PhoneTests : IDisposable
     }
 
     [Fact]
-    public async Task Registration_finds_the_guest_by_a_phone_with_spaces()
+    public async Task Registration_takes_the_phone_but_not_the_guest()
     {
         var guest = await AddUserAsync("+380673333333", isGuest: true);
+        _db.Orders.Add(new Order { OrderNumber = "1", UserId = guest.Id });
+        await _db.SaveChangesAsync();
 
-        await _auth.RegisterAsync(new RegisterRequest { Email = "new@test.com", Password = "Password1", FullName = "Тест", Phone = "+380 67 333 33 33" });
+        var created = await _auth.RegisterAsync(new RegisterRequest { Email = "new@test.com", Password = "Password1", FullName = "Тест", Phone = "+380 67 333 33 33" });
 
-        Assert.False((await _db.Users.FindAsync(guest.Id))!.IsGuest);
-        Assert.Equal(1, await _db.Users.CountAsync());
+        Assert.NotEqual(guest.Id, created.Id);
+        Assert.Equal("+380673333333", created.Phone);
+        Assert.True(guest.IsGuest);
+        Assert.Null(guest.Phone);
+        Assert.Equal(guest.Id, (await _db.Orders.SingleAsync()).UserId);
+    }
+
+    [Fact]
+    public async Task Profile_takes_the_phone_of_a_guest_but_not_of_an_account()
+    {
+        var guest = await AddUserAsync("+380673333333", isGuest: true);
+        await AddUserAsync("+380674444444");
+        var user = await AddUserAsync(null);
+
+        await _auth.UpdateProfileAsync(user.Id, new UpdateProfileRequest { FullName = "Тест", Phone = "0673333333" });
+        Assert.Equal(("+380673333333", null), (user.Phone, guest.Phone));
+        await Assert.ThrowsAsync<ArgumentException>(() => _auth.UpdateProfileAsync(user.Id, new UpdateProfileRequest { FullName = "Тест", Phone = "0674444444" }));
     }
 
     private async Task<User> AddUserAsync(string? phone, bool isGuest = false)
