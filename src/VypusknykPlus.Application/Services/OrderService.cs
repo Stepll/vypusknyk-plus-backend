@@ -39,6 +39,10 @@ public class OrderService : IOrderService
             .FirstOrDefaultAsync(pm => pm.Slug == request.Payment.ToLower() && pm.IsEnabled)
             ?? throw new ArgumentException("Невідомий або неактивний метод оплати");
 
+        // Nobody else will buy a ribbon with someone's name
+        if (paymentMethod.Slug == PaymentMethod.CashOnDelivery && request.Items.Any(OrderPricingService.HasNames))
+            throw new ArgumentException("Вироби з іменами виготовляємо після передоплати. Оберіть інший спосіб оплати");
+
         var priced = await _pricing.PriceAsync(request.Items);
         for (var n = 0; n < priced.Count; n++)
         {

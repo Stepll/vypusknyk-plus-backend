@@ -14,10 +14,24 @@ public static class AppSettingSeeder
         var settings = new List<AppSetting>
         {
             // orders
-            new() { Key = "min_order_amount",        Value = "500",   Type = "number",  Group = "orders",      Label = "Мінімальна сума замовлення",           Description = "Мінімальна сума в гривнях для оформлення замовлення", UpdatedAt = now },
+            new() { Key = "min_order_amount",        Value = "0",     Type = "number",  Group = "orders",      Label = "Мінімальна сума замовлення",           Description = "У гривнях, 0 = без мінімальної суми", UpdatedAt = now },
             new() { Key = "free_delivery_threshold", Value = "1500",  Type = "number",  Group = "orders",      Label = "Безкоштовна доставка від",             Description = "Сума замовлення від якої доставка безкоштовна", UpdatedAt = now },
             new() { Key = "production_days",         Value = "7",     Type = "number",  Group = "orders",      Label = "Орієнтовний термін виготовлення",       Description = "Стандартна кількість робочих днів на виготовлення", UpdatedAt = now },
             new() { Key = "production_days_peak",    Value = "14",    Type = "number",  Group = "orders",      Label = "Термін виготовлення (сезонний)",        Description = "Кількість днів у пік сезону (травень–червень)", UpdatedAt = now },
+
+            // prices
+            new() { Key = "price_ribbon", Value = "60", Type = "number", Group = "prices", Label = "Атласна стрічка", Description = "Друк фольгою чи плівкою, без імені", UpdatedAt = now },
+            new() { Key = "price_ribbon_3d", Value = "65", Type = "number", Group = "prices", Label = "Атласна з обʼємним написом", Description = "Без імені", UpdatedAt = now },
+            new() { Key = "price_ribbon_extra_text", Value = "20", Type = "number", Group = "prices", Label = "Школа або клас на атласній стрічці", Description = "Доплата, якщо немає імен", UpdatedAt = now },
+            new() { Key = "price_ribbon_named", Value = "100", Type = "number", Group = "prices", Label = "Іменна атласна", UpdatedAt = now },
+            new() { Key = "price_ribbon_named_bulk", Value = "80", Type = "number", Group = "prices", Label = "Іменна атласна, гуртом", UpdatedAt = now },
+            new() { Key = "price_ribbon_named_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Іменна атласна: гуртова ціна від, шт", UpdatedAt = now },
+            new() { Key = "price_satin", Value = "90", Type = "number", Group = "prices", Label = "Сатинова стрічка", Description = "Без імені", UpdatedAt = now },
+            new() { Key = "price_satin_bulk", Value = "70", Type = "number", Group = "prices", Label = "Сатинова стрічка, гуртом", UpdatedAt = now },
+            new() { Key = "price_satin_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Сатинова: гуртова ціна від, шт", UpdatedAt = now },
+            new() { Key = "price_satin_named", Value = "175", Type = "number", Group = "prices", Label = "Іменна сатинова", UpdatedAt = now },
+            new() { Key = "price_satin_named_bulk", Value = "125", Type = "number", Group = "prices", Label = "Іменна сатинова, гуртом", UpdatedAt = now },
+            new() { Key = "price_satin_named_bulk_from", Value = "10", Type = "number", Group = "prices", Label = "Іменна сатинова: гуртова ціна від, шт", UpdatedAt = now },
 
             // payment: test account, UA00 is never a real one
             new() { Key = "payment_recipient", Value = "ТЕСТОВИЙ ОТРИМУВАЧ",                Type = "string", Group = "payment", Label = "Отримувач",      UpdatedAt = now },

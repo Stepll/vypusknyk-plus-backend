@@ -41,7 +41,7 @@ public class OrdersController : ControllerBase
             return BadRequest(new { message = "Некоректний вміст кошика" });
 
         var priced = await _pricing.PriceAsync(request.Items);
-        return Ok(priced.Select(p => new QuoteItemResponse { BasePrice = p.BasePrice, LineTotal = p.LineTotal, Error = p.Error }));
+        return Ok(priced.Select(p => new QuoteItemResponse { BasePrice = p.BasePrice, LineTotal = p.LineTotal, Tiers = p.Tiers, Error = p.Error }));
     }
 
     [HttpGet]

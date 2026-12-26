@@ -24,6 +24,8 @@ public class OrderPricingTests : IDisposable
             new Product { Id = 1, Name = "Стрічка", Price = 48, Category = category },
             new Product { Id = 2, Name = "Видалена", Price = 10, Category = category, IsDeleted = true });
         _db.RibbonMaterials.Add(new RibbonMaterial { Id = 1, Slug = "atlas", PriceModifier = 0 });
+        _db.RibbonMaterials.Add(new RibbonMaterial { Id = 2, Slug = "satin", PriceModifier = 0 });
+        _db.RibbonColors.Add(new RibbonColor { Id = 2, Slug = "red", PriceModifier = 0 });
         _db.RibbonColors.Add(new RibbonColor { Id = 1, Slug = "blue-yellow", PriceModifier = 10 });
         _db.BadgeSizes.Add(new BadgeSize { Id = 2, Name = "37 мм", PriceModifier = 15 });
         _db.BadgeTextColors.Add(new BadgeTextColor { Id = 1, Name = "Золотий", PriceModifier = 5 });
@@ -50,10 +52,45 @@ public class OrderPricingTests : IDisposable
     }
 
     [Fact]
-    public async Task Product_NamesAddExtraOnlyForNamedItems()
+    public async Task Ribbon_NamedOnesHaveTheirOwnPrice()
     {
         var p = await Price(new() { ProductId = 1, Qty = 3, NamesData = Names("11-А", "Оля\n\n Іван \n") });
-        Assert.Equal(48 * 3 + 20 * 2, p.LineTotal);
+        Assert.Equal(48 + 100 * 2, p.LineTotal);
+        Assert.Equal([new(1, 48, 100), new(20, 48, 80)], p.Tiers!);
+    }
+
+    [Theory]
+    [InlineData("atlas", 0, 19, 60 * 19)]
+    [InlineData("atlas", 19, 19, 100 * 19)]
+    [InlineData("atlas", 20, 20, 80 * 20)]
+    [InlineData("satin", 0, 19, 90 * 19)]
+    [InlineData("satin", 0, 20, 70 * 20)]
+    [InlineData("satin", 9, 9, 175 * 9)]
+    [InlineData("satin", 10, 10, 125 * 10)]
+    [InlineData("satin", 5, 20, 125 * 5 + 70 * 15)]
+    public async Task DesignedRibbon_PriceDependsOnMaterialNamesAndQuantity(string material, int named, int qty, int expected)
+    {
+        var names = named == 0 ? null : Names("", string.Join('\n', Enumerable.Repeat("Оля", named)));
+        var p = await Price(new() { Qty = qty, NamesData = names, RibbonCustomization = new() { Material = material, Color = "red", PrintType = "foil" } });
+        Assert.Equal(expected, p.LineTotal);
+    }
+
+    [Fact]
+    public async Task RibbonPrices_ComeFromSettings_AndNamesNeverMakeItCheaper()
+    {
+        _db.AppSettings.AddRange(new AppSetting { Key = "price_ribbon", Value = "95" }, new AppSetting { Key = "price_ribbon_named_bulk_from", Value = "" });
+        await _db.SaveChangesAsync();
+        var p = await Price(new() { Qty = 1, RibbonCustomization = new() { Material = "atlas", Color = "red", PrintType = "foil" } });
+        Assert.Equal([new(1, 95, 100), new(20, 80, 80)], p.Tiers!);
+    }
+
+    [Fact]
+    public void HasNames_SeesNamesOnAnyProduct()
+    {
+        Assert.False(OrderPricingService.HasNames(new() { NamesData = Names("11-А", " \n") }));
+        Assert.True(OrderPricingService.HasNames(new() { NamesData = Names("", "Оля") }));
+        Assert.True(OrderPricingService.HasNames(new() { BadgeCustomization = new() { Names = ["Оля"] } }));
+        Assert.True(OrderPricingService.HasNames(new() { CertificateCustomization = new() { NamesCount = 1 } }));
     }
 
     [Fact]
@@ -65,9 +102,9 @@ public class OrderPricingTests : IDisposable
         Assert.NotNull((await Price(new() { Name = "Щось", Qty = 1, Price = 1 })).Error);
 
     [Theory]
-    [InlineData("", "foil", 60)]
-    [InlineData("Школа 1", "foil", 80)]
-    [InlineData("Школа 1", "3d", 100)]
+    [InlineData("", "foil", 70)]
+    [InlineData("Школа 1", "foil", 90)]
+    [InlineData("Школа 1", "3d", 95)]
     public async Task Ribbon_AddsModifiers(string school, string printType, int expected)
     {
         var p = await Price(new()
@@ -85,8 +122,8 @@ public class OrderPricingTests : IDisposable
     [Fact]
     public async Task Badge_And_Certificate_AddModifiers()
     {
-        Assert.Equal(35 + 15 + 5, (await Price(new() { Qty = 1, BadgeCustomization = new() { SizeId = 2, TextColorId = 1 } })).BasePrice);
-        Assert.Equal(65, (await Price(new() { Qty = 1, BadgeCustomization = new() { SizeId = 2, TextColorId = 1, Names = ["Оля"] } })).BasePrice);
+        Assert.Equal(25 + 15 + 5, (await Price(new() { Qty = 1, BadgeCustomization = new() { SizeId = 2, TextColorId = 1 } })).BasePrice);
+        Assert.Equal(55, (await Price(new() { Qty = 1, BadgeCustomization = new() { SizeId = 2, TextColorId = 1, Names = ["Оля"] } })).BasePrice);
         Assert.Equal(45 + 6, (await Price(new() { Qty = 1, CertificateCustomization = new() { TemplateId = 1, PaperTypeId = 1, FontId = 1 } })).BasePrice);
     }
 
@@ -121,6 +158,10 @@ public class OrderPricingTests : IDisposable
 
         if (accepted)
         {
+            request.Items[0].NamesData = Names("", "Оля");
+            Assert.Contains("передоплати", (await Assert.ThrowsAsync<ArgumentException>(() => orders.CreateAsync(7, request))).Message);
+            request.Items[0].NamesData = null;
+
             var order = await orders.CreateAsync(7, request);
             Assert.Equal((96, free, "Накладний"), (order.Total, order.FreeDelivery, order.PaymentName));
         }
