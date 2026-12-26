@@ -29,6 +29,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .OnDelete(DeleteBehavior.Restrict);
         builder.Property(o => o.Email).HasMaxLength(256);
         builder.Property(o => o.Comment).HasMaxLength(1000);
+        builder.Property(o => o.TrackingNumber).HasMaxLength(20);
 
         builder.OwnsOne(o => o.Delivery, d =>
         {

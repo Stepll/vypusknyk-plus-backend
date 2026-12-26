@@ -40,6 +40,10 @@ public class CreateOrderDeliveryRequestValidator : AbstractValidator<CreateOrder
             .MaximumLength(200)
             .When(x => x.Method == "nova-poshta");
 
+        RuleFor(x => x.City)
+            .MaximumLength(200)
+            .When(x => x.Method == "ukrposhta");
+
         RuleFor(x => x.Warehouse)
             .NotEmpty().WithMessage("Вкажіть відділення або поштомат")
             .MaximumLength(200)

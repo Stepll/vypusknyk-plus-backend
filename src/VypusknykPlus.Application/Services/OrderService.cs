@@ -292,7 +292,7 @@ public class OrderService : IOrderService
             City = o.Delivery.City,
             Warehouse = o.Delivery.Warehouse,
             PostalCode = o.Delivery.PostalCode,
-            TrackingNumber = o.Waybill?.Number,
+            TrackingNumber = o.Waybill?.Number ?? o.TrackingNumber,
             TrackingStatus = o.Waybill?.Status
         },
         Recipient = new OrderRecipientResponse

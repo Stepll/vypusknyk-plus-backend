@@ -18,7 +18,7 @@ public class CustomerNotifier(
     AppDbContext db, IEmailService email, IAppSettingsService appSettings, IOptions<EmailSettings> emailSettings) : ICustomerNotifier
 {
     private const string ProductionStatus = "Виробництво";
-    private const string ShippedStatus = "Відправлено";
+    public const string ShippedStatus = "Відправлено";
 
     public async Task OrderPlacedAsync(long orderId)
     {
@@ -51,7 +51,9 @@ public class CustomerNotifier(
         // With a waybill WaybillService sends its own e-mail with the parcel number
         else if (order.Waybill is null)
         {
-            await SendOnceAsync(order, CustomerEmail.Shipped, to => email.SendRawEmailAsync(to,
+            // A number added or corrected later is worth another e-mail
+            var kind = order.TrackingNumber is null ? CustomerEmail.Shipped : CustomerEmail.Tracking(order.TrackingNumber);
+            await SendOnceAsync(order, kind, to => email.SendRawEmailAsync(to,
                 $"Замовлення {order.OrderNumber} відправлено — Випускник+", Page(order, ShippedText(order))));
         }
     }
@@ -83,7 +85,22 @@ public class CustomerNotifier(
             <p>Ваше замовлення <strong>{E(order.OrderNumber)}</strong> відправлено.</p>
             <p>Служба доставки: {E(order.DeliveryMethod.Name)}</p>
             {to}
-            <p>Номер посилки можна дізнатися в менеджера.</p>
+            {(order.TrackingNumber is null ? "<p>Номер посилки можна дізнатися в менеджера.</p>" : TrackingText(order))}
+            """;
+    }
+
+    private static string TrackingText(Order order)
+    {
+        var number = E(order.TrackingNumber);
+        var left = order.Total - order.Payments.Sum(p => p.Amount);
+        // A full prepayment is never collected at the branch
+        var toPay = OrderPayment.Required(order.PaymentMethod.Slug, order.Total) < order.Total && left > 0
+            ? $"<p>При отриманні сплатіть накладним платежем: <strong>{left:0.##} грн</strong>{(order.FreeDelivery ? "" : " і доставку за тарифом перевізника")}.</p>"
+            : order.FreeDelivery ? "" : "<p>Доставку ви оплачуєте при отриманні за тарифом перевізника.</p>";
+        return $"""
+            <p>Номер посилки: <strong>{number}</strong></p>
+            <p><a href="https://track.ukrposhta.ua/tracking_UA.html?barcode={number}">Де зараз посилка</a></p>
+            {toPay}
             """;
     }
 

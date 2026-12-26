@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
@@ -123,6 +124,31 @@ public class AdminService : IAdminService
             .OnOrderStatusChangedAsync(orderId, orderNumber, statusName, context));
         if (statusName != previousStatus)
             _ = _background.Run("order status email", sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(orderId, statusName));
+    }
+
+    /// <summary>Saves the parcel number, moves the order to "Відправлено" and lets the buyer know.</summary>
+    public async Task SetTrackingNumberAsync(long id, string? number, string? adminName = null)
+    {
+        var order = await _db.Orders.Include(o => o.DeliveryMethod).Include(o => o.OrderStatus).FirstOrDefaultAsync(o => o.Id == id)
+            ?? throw new KeyNotFoundException($"Замовлення {id} не знайдено");
+        if (order.DeliveryMethod.Slug == "nova-poshta")
+            throw new ArgumentException("Для Нової Пошти створіть накладну, номер зʼявиться сам");
+
+        var clean = Regex.Replace(number ?? "", @"\s", "").ToUpperInvariant();
+        if (clean != "" && !Regex.IsMatch(clean, "^([0-9]{13}|[A-Z]{2}[0-9]{9}[A-Z]{2})$"))
+            throw new ArgumentException("Номер посилки Укрпошти має 13 цифр");
+
+        order.TrackingNumber = clean == "" ? null : clean;
+        order.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        if (clean == "" || order.OrderStatus.IsFinal) return;
+
+        var shipped = await _db.OrderStatuses.AsNoTracking().FirstOrDefaultAsync(s => s.Name == CustomerNotifier.ShippedStatus);
+        if (shipped is not null && order.OrderStatus.SortOrder < shipped.SortOrder)
+            await UpdateOrderStatusAsync(id, shipped.Name, adminName); // also writes to the buyer
+        else
+            _ = _background.Run("tracking number email",
+                sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(id, CustomerNotifier.ShippedStatus));
     }
 
     public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize)
@@ -776,6 +802,7 @@ public class AdminService : IAdminService
             WarehouseRef = o.Delivery.WarehouseRef,
         },
         Waybill = WaybillService.Map(o.Waybill),
+        TrackingNumber = o.TrackingNumber,
         RequiredPrepayment = OrderPayment.Required(o.PaymentMethod?.Slug, o.Total),
         PaidAmount = o.Payments.Sum(p => p.Amount),
         Payments = o.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.Id).Select(OrderPaymentService.Map).ToList(),

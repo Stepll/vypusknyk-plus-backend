@@ -48,6 +48,13 @@ public class AdminOrdersController : ControllerBase
         return NoContent();
     }
 
+    [HttpPut("{id:long}/tracking")]
+    public async Task<IActionResult> SetTrackingNumber(long id, [FromBody] SetTrackingNumberRequest request)
+    {
+        await _admin.SetTrackingNumberAsync(id, request.Number, User.FindFirstValue(ClaimTypes.Name) ?? "");
+        return NoContent();
+    }
+
     [HttpPost("{id:long}/payments")]
     public async Task<ActionResult<OrderPaymentResponse>> AddPayment(long id, [FromBody] AddOrderPaymentRequest request) =>
         Ok(await _payments.AddAsync(id, request, User.FindFirstValue(ClaimTypes.Name) ?? ""));

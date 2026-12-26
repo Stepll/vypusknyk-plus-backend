@@ -71,6 +71,42 @@ public class CustomerNotifierTests
     }
 
     [Fact]
+    public async Task TrackingNumber_AddedAndCorrected_IsSentOncePerNumber()
+    {
+        var order = await _db.Orders.FirstAsync(o => o.Id == 7);
+        await _sut.StatusChangedAsync(7, "Відправлено");
+        foreach (var number in new[] { "0500123456789", "0500123456789", "0500123456780" })
+        {
+            order.TrackingNumber = number;
+            await _db.SaveChangesAsync();
+            await _sut.StatusChangedAsync(7, "Відправлено");
+        }
+
+        Assert.Equal(3, _sent.Count);
+        Assert.Contains("менеджера", _sent[0].Body);
+        Assert.Contains("barcode=0500123456789", _sent[1].Body);
+        Assert.DoesNotContain("менеджера", _sent[1].Body);
+        Assert.Contains("barcode=0500123456780", _sent[2].Body);
+    }
+
+    [Theory]
+    [InlineData("prepay-50", 751, false, "750 грн</strong> і доставку")]
+    [InlineData("prepay-50", 751, true, "750 грн</strong>.")]
+    [InlineData("prepay-50", 1501, false, "Доставку ви оплачуєте")]
+    [InlineData("prepay-100", 0, false, "Доставку ви оплачуєте")]
+    [InlineData("prepay-100", 1501, true, null)]
+    public void ShippedText_SaysWhatToPayOnReceipt(string slug, decimal paid, bool free, string? expected)
+    {
+        var text = CustomerNotifier.ShippedText(new Order
+        {
+            Total = 1501, FreeDelivery = free, TrackingNumber = "0500123456789", DeliveryMethod = new() { Name = "Укрпошта" },
+            PaymentMethod = new() { Slug = slug }, Payments = [new() { Amount = paid }],
+        });
+        if (expected is null) Assert.DoesNotContain("отриманні", text);
+        else Assert.Contains(expected, text);
+    }
+
+    [Fact]
     public async Task FailedSending_CanBeRepeated()
     {
         _email.Setup(e => e.SendRawEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).ThrowsAsync(new InvalidOperationException());

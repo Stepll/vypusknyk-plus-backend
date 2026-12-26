@@ -17,6 +17,8 @@ public class Order : BaseEntity
     public long DeliveryMethodId { get; set; }
     public DeliveryMethod DeliveryMethod { get; set; } = null!;
     public OrderWaybill? Waybill { get; set; }
+    /// <summary>Parcel number typed in by hand (Ukrposhta). Nova Poshta parcels have a Waybill instead.</summary>
+    public string? TrackingNumber { get; set; }
 
     public long PaymentMethodId { get; set; }
     public PaymentMethod PaymentMethod { get; set; } = null!;
