@@ -33,6 +33,9 @@ public class AdminOrdersController : ControllerBase
         return Ok(await _admin.GetOrdersAsync(page, pageSize, status, awaitingPayment));
     }
 
+    [HttpGet("board")]
+    public async Task<ActionResult<List<OrderBoardColumn>>> GetBoard() => Ok(await _admin.GetOrderBoardAsync());
+
     [HttpGet("{id:long}")]
     public async Task<ActionResult<AdminOrderResponse>> GetById(long id)
     {

@@ -504,6 +504,7 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - **Відмова** (коди 102, 103, 105) запускає тригер сповіщень `parcel_refused`.
 - **Орієнтовна ціна**: `GET /api/v1/nova-poshta/price?cityRef=&amount=&cod=&postomat=`, посилка 2 кг. Текст пошуку міста чистить `NovaPoshtaSearch`: один зайвий символ НП вважає помилкою.
 - Для HTTP-клієнта НП вимкнено логи: адреса етикетки містить API-ключ.
+- **Дошка замовлень**: `GET /api/v1/admin/orders/board` (`AdminService.GetOrderBoardAsync`), усі незавершені замовлення за статусами й завершені за останні 14 днів. Першими йдуть ті, де передоплата отримана, далі найстаріші.
 - **Облік оплати** (`OrderPayments`, `OrderPaymentService`): `POST /api/v1/admin/orders/{id}/payments`, `DELETE .../payments/{paymentId}`, фільтр списку `?awaitingPayment=true`. Скільки треба до виробництва: `OrderPayment.Required` (`prepay-50` → половина з округленням угору, `prepay-100` → усе, `cod` → 0); те саме правило повторене в запиті `AdminService.GetOrdersAsync`. Решта за `prepay-50` іде накладним платежем.
 - **Реквізити**: налаштування `payment_*` (публічні), у листі їх показує `PaymentRequisites`. IBAN з `UA00` означає тестові, порожній: «надішле менеджер».
 - **Укрпошта** працює без API (ключі дають лише з договором): номер посилки вписує адмін, `PUT /api/v1/admin/orders/{id}/tracking` → `Order.TrackingNumber`, статус стає «Відправлено», покупець отримує лист (вид `tracking:{номер}`, новий номер = новий лист). Для Нової Пошти номер лише в `OrderWaybill`.

@@ -66,6 +66,58 @@ public class AdminService : IAdminService
         };
     }
 
+    /// <summary>
+    /// Orders by status. Those with the prepayment received come first, then the oldest;
+    /// finished orders are shown for two weeks after the last change, newest first.
+    /// </summary>
+    public async Task<List<OrderBoardColumn>> GetOrderBoardAsync()
+    {
+        var statuses = await _db.OrderStatuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var since = DateTime.UtcNow.AddDays(-14);
+        var orders = await _db.Orders.AsNoTracking()
+            .Where(o => !o.OrderStatus.IsFinal || o.UpdatedAt >= since)
+            .Select(o => new
+            {
+                o.StatusId,
+                o.UpdatedAt,
+                PaymentSlug = o.PaymentMethod.Slug,
+                Card = new OrderBoardCard
+                {
+                    Id = o.Id,
+                    OrderNumber = o.OrderNumber,
+                    CreatedAt = o.CreatedAt,
+                    CustomerName = o.Recipient.FullName,
+                    City = o.Delivery.City,
+                    DeliveryMethodName = o.DeliveryMethod.Name,
+                    Total = o.Total,
+                    PaidAmount = o.Payments.Sum(p => p.Amount),
+                    Comment = o.Comment,
+                    HasEmail = (o.Email != null && o.Email != "") || (o.User != null && o.User.Email != null && o.User.Email != ""),
+                    HasParcel = o.Waybill != null || o.TrackingNumber != null,
+                    Items = o.Items.OrderBy(i => i.Id).Select(i => new OrderBoardItem { Name = i.Name, Quantity = i.Quantity }).ToList(),
+                },
+            })
+            .ToListAsync();
+        foreach (var o in orders) o.Card.RequiredPrepayment = OrderPayment.Required(o.PaymentSlug, o.Card.Total);
+
+        var byStatus = orders.ToLookup(o => o.StatusId);
+        return statuses
+            .Where(s => s.IsActive || byStatus.Contains(s.Id)) // a hidden status must not hide its orders
+            .Select(s => new OrderBoardColumn
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Color = s.Color,
+                IsFinal = s.IsFinal,
+                Orders = (s.IsFinal
+                    ? byStatus[s.Id].OrderByDescending(o => o.UpdatedAt)
+                    : byStatus[s.Id].OrderBy(o => o.Card.PaidAmount > 0 && o.Card.PaidAmount >= o.Card.RequiredPrepayment ? 0 : 1)
+                        .ThenBy(o => o.Card.CreatedAt).ThenBy(o => o.Card.Id))
+                    .Select(o => o.Card).ToList(),
+            })
+            .ToList();
+    }
+
     public async Task<AdminOrderResponse?> GetOrderAsync(long id)
     {
         var order = await _db.Orders
