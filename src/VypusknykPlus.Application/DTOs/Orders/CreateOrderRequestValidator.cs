@@ -21,6 +21,11 @@ public class CreateOrderItemRequestValidator : AbstractValidator<CreateOrderItem
 
         RuleFor(x => x.Price)
             .GreaterThan(0).WithMessage("Ціна має бути більше 0");
+
+        RuleFor(x => x).Custom((item, context) =>
+        {
+            if (BuyerData.TooLong(item) is { } problem) context.AddFailure("Items", $"«{item.Name}»: {problem}");
+        });
     }
 }
 
@@ -76,7 +81,8 @@ public class CreateOrderRequestValidator : AbstractValidator<CreateOrderRequest>
     public CreateOrderRequestValidator()
     {
         RuleFor(x => x.Items)
-            .NotEmpty().WithMessage("Замовлення має містити хоча б один товар");
+            .NotEmpty().WithMessage("Замовлення має містити хоча б один товар")
+            .Must(items => items is null || items.Count <= BuyerData.MaxItems).WithMessage($"В одному замовленні може бути до {BuyerData.MaxItems} позицій");
 
         RuleForEach(x => x.Items)
             .SetValidator(new CreateOrderItemRequestValidator());
@@ -94,9 +100,13 @@ public class CreateOrderRequestValidator : AbstractValidator<CreateOrderRequest>
 
         RuleFor(x => x.Email)
             .EmailAddress().WithMessage("Невалідний email")
+            .MaximumLength(256)
             .When(x => !string.IsNullOrEmpty(x.Email));
 
         RuleFor(x => x.Comment)
             .MaximumLength(1000);
+
+        RuleFor(x => x.GuestToken)
+            .MaximumLength(200);
     }
 }

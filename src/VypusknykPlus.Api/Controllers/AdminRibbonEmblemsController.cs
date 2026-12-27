@@ -107,6 +107,9 @@ public class AdminRibbonEmblemsController : ControllerBase
         if (svg.ContentType != "image/svg+xml" && !svg.FileName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "Only SVG files are allowed." });
 
+        string clean;
+        await using (var source = svg.OpenReadStream()) clean = SvgCleaner.Clean(source);
+
         var e = await _db.RibbonEmblems.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
         if (e is null) return NotFound();
@@ -116,7 +119,7 @@ public class AdminRibbonEmblemsController : ControllerBase
             await _imageService.DeleteAsync(oldKey);
 
         var objectKey = $"emblems/{id}-{side}.svg";
-        await using var stream = svg.OpenReadStream();
+        await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(clean));
         await _imageService.UploadAsync(objectKey, stream, "image/svg+xml");
 
         if (side == "left") e.SvgKeyLeft  = objectKey;

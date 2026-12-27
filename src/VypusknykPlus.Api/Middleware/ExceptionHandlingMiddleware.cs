@@ -34,6 +34,7 @@ public class ExceptionHandlingMiddleware
     {
         var statusCode = exception switch
         {
+            BadHttpRequestException bad => (HttpStatusCode)bad.StatusCode,
             ArgumentException => HttpStatusCode.BadRequest,
             KeyNotFoundException => HttpStatusCode.NotFound,
             TooManyRequestsException => HttpStatusCode.TooManyRequests,
@@ -47,7 +48,7 @@ public class ExceptionHandlingMiddleware
         {
             status = (int)statusCode,
             // 4xx messages are written by us for the user; 5xx details stay hidden in production
-            message = _env.IsDevelopment() || statusCode != HttpStatusCode.InternalServerError ? exception.Message : "An unexpected error occurred.",
+            message = statusCode == HttpStatusCode.RequestEntityTooLarge ? "Забагато даних. Зменште фото або список" : _env.IsDevelopment() || statusCode != HttpStatusCode.InternalServerError ? exception.Message : "An unexpected error occurred.",
             stackTrace = _env.IsDevelopment() ? exception.StackTrace : null
         };
 

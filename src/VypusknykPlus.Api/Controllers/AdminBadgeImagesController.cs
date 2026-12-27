@@ -94,9 +94,10 @@ public class AdminBadgeImagesController : ControllerBase
         if (image is null || image.Length == 0)
             return BadRequest(new { message = "No file provided." });
 
-        var allowed = new[] { "image/jpeg", "image/png", "image/webp" };
-        if (!allowed.Contains(image.ContentType))
-            return BadRequest(new { message = "Only JPG, PNG, WebP files are allowed." });
+        await using var stream = image.OpenReadStream();
+        var type = await ImageFile.DetectAsync(stream);
+        if (type is null)
+            return BadRequest(new { message = "Файл не є зображенням JPG, PNG або WebP" });
 
         var i = await _db.BadgeImages.IgnoreQueryFilters()
             .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
@@ -105,15 +106,14 @@ public class AdminBadgeImagesController : ControllerBase
         if (!string.IsNullOrEmpty(i.ImageKey))
             await _imageService.DeleteAsync(i.ImageKey);
 
-        var ext = image.ContentType switch
+        var ext = type switch
         {
             "image/png"  => "png",
             "image/webp" => "webp",
             _            => "jpg",
         };
         var objectKey = $"badge-images/{id}.{ext}";
-        await using var stream = image.OpenReadStream();
-        await _imageService.UploadAsync(objectKey, stream, image.ContentType);
+        await _imageService.UploadAsync(objectKey, stream, type);
 
         i.ImageKey  = objectKey;
         i.UpdatedAt = DateTime.UtcNow;

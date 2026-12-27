@@ -23,6 +23,9 @@ public interface IImageService
     /// </summary>
     string? GetPublicUrl(string? imageKey);
 
+    /// <summary>Start of every public URL in our storage, with a slash at the end.</summary>
+    string StorageUrl { get; }
+
     /// <summary>
     /// Ensure the configured bucket exists and has a public read policy applied.
     /// Called once at application startup.

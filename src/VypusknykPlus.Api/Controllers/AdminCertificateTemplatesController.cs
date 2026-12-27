@@ -103,9 +103,10 @@ public class AdminCertificateTemplatesController : ControllerBase
         if (image is null || image.Length == 0)
             return BadRequest(new { message = "No file provided." });
 
-        var allowed = new[] { "image/png", "image/jpeg", "image/webp" };
-        if (!allowed.Contains(image.ContentType))
-            return BadRequest(new { message = "Only PNG, JPG or WebP files are allowed." });
+        await using var stream = image.OpenReadStream();
+        var type = await ImageFile.DetectAsync(stream);
+        if (type is null)
+            return BadRequest(new { message = "Файл не є зображенням JPG, PNG або WebP" });
 
         var x = await _db.CertificateTemplates.IgnoreQueryFilters()
             .FirstOrDefaultAsync(t => t.Id == id && !t.IsDeleted);
@@ -114,15 +115,14 @@ public class AdminCertificateTemplatesController : ControllerBase
         if (!string.IsNullOrEmpty(x.ImageKey))
             await _imageService.DeleteAsync(x.ImageKey);
 
-        var ext = image.ContentType switch
+        var ext = type switch
         {
             "image/png" => "png",
             "image/webp" => "webp",
             _ => "jpg",
         };
         var objectKey = $"certificate-templates/{id}.{ext}";
-        await using var stream = image.OpenReadStream();
-        await _imageService.UploadAsync(objectKey, stream, image.ContentType);
+        await _imageService.UploadAsync(objectKey, stream, type);
 
         x.ImageKey = objectKey;
         x.UpdatedAt = DateTime.UtcNow;

@@ -28,7 +28,7 @@ public class CartController : ControllerBase
     public async Task<ActionResult<JsonElement>> GetState() => Ok(await _userCart.GetAsync(GetUserId()));
 
     [HttpPut("state")]
-    [RequestSizeLimit(10 * 1024 * 1024)]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
     public async Task<IActionResult> SaveState([FromBody] JsonElement items)
     {
         await _userCart.SaveAsync(GetUserId(), items);

@@ -41,4 +41,6 @@ public class CreateOrderRequest
     public string? Comment { get; set; }
     public string? GuestToken { get; set; }
     public long? UserPromoCardId { get; set; }
+    /// <summary>The sum the buyer saw. The order is refused if a discount has ended meanwhile.</summary>
+    public decimal? ExpectedTotal { get; set; }
 }

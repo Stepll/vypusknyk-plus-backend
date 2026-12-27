@@ -18,8 +18,9 @@ public class OrderService : IOrderService
     private readonly IBackgroundTaskRunner _background;
     private readonly IPromotionService _promotions;
     private readonly IAppSettingsService _appSettings;
+    private readonly IImageService _images;
 
-    public OrderService(AppDbContext db, IOrderPricingService pricing, ILogger<OrderService> logger, IBackgroundTaskRunner background, IPromotionService promotions, IAppSettingsService appSettings)
+    public OrderService(AppDbContext db, IOrderPricingService pricing, ILogger<OrderService> logger, IBackgroundTaskRunner background, IPromotionService promotions, IAppSettingsService appSettings, IImageService images)
     {
         _db = db;
         _pricing = pricing;
@@ -27,6 +28,7 @@ public class OrderService : IOrderService
         _background = background;
         _promotions = promotions;
         _appSettings = appSettings;
+        _images = images;
     }
 
     public async Task<OrderResponse> CreateAsync(long? userId, CreateOrderRequest request)
@@ -42,6 +44,9 @@ public class OrderService : IOrderService
         // Nobody else will buy a ribbon with someone's name
         if (paymentMethod.Slug == PaymentMethod.CashOnDelivery && request.Items.Any(OrderPricingService.HasNames))
             throw new ArgumentException("Вироби з іменами виготовляємо після передоплати. Оберіть інший спосіб оплати");
+
+        foreach (var item in request.Items)
+            BuyerData.CheckPhoto(item.BadgeCustomization?.PhotoUrl, _images.StorageUrl);
 
         var priced = await _pricing.PriceAsync(request.Items);
         for (var n = 0; n < priced.Count; n++)
@@ -99,8 +104,16 @@ public class OrderService : IOrderService
         if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
             userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
 
+        // From here to the commit parallel orders of the same buyer or with the same promo code wait for each other,
+        // so a one-time discount or the last use of a code goes to one order only
+        await using var transaction = await RowLock.BeginAsync(_db);
+        if (accountId.HasValue) await RowLock.UserAsync(_db, accountId.Value);
+        if (request.UserPromoCardId.HasValue) await RowLock.PromoCodeAsync(_db, request.UserPromoCardId.Value);
+
         var discount = await _promotions.CalculateDiscountAsync(originalTotal, request.UserPromoCardId, accountId, cartItems);
         var total = discount.FinalTotal;
+        if (request.ExpectedTotal is { } expected && Math.Abs(expected - total) > 0.05m)
+            throw new ArgumentException("Знижка змінилась, тому сума замовлення інша. Перевірте її та підтвердьте ще раз");
 
         var allSettings = await _appSettings.GetPublicAsync();
         if (allSettings.TryGetValue("min_order_amount", out var minStr) && decimal.TryParse(minStr, out var minAmount) && total < minAmount)
@@ -154,6 +167,7 @@ public class OrderService : IOrderService
             order.Id, userId,
             discount.AppliedPromotion?.Id, discount.PromotionDiscount,
             discount.AppliedPromoCode?.Id, discount.PromoCodeDiscount);
+        if (transaction is not null) await transaction.CommitAsync();
 
         _logger.LogInformation("Order {OrderNumber} created for user {UserId}, total {Total}",
             order.OrderNumber, userId, total);

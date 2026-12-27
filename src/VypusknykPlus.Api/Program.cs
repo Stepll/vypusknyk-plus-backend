@@ -71,6 +71,7 @@ builder.Services.AddControllers(options =>
     {
         options.Filters.Add<AdminPageFilter>();
         options.Filters.Add<ValidationActionFilter>();
+        options.Filters.Add<PageLimits>();
     })
     .AddJsonOptions(options =>
     {
@@ -217,6 +218,9 @@ builder.Services.AddSwaggerGen(opt =>
         }
     });
 });
+
+// Endpoints that take photos raise it themselves
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = BuyerData.CommonBody);
 
 var app = builder.Build();
 

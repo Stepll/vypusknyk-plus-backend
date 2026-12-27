@@ -32,11 +32,12 @@ public class AdminPageContentController(IPageContentService pageContent) : Contr
     public async Task<ActionResult<UploadImageResponse>> UploadImage(string slug, [FromQuery] string field, IFormFile file)
     {
         if (file is null || file.Length == 0) return BadRequest("No file");
-        var allowed = new[] { "image/jpeg", "image/png", "image/webp" };
-        if (!allowed.Contains(file.ContentType)) return BadRequest("Only jpeg/png/webp allowed");
-
         await using var stream = file.OpenReadStream();
-        var url = await pageContent.UploadImageAsync(slug, field, stream, file.ContentType);
+        var type = await ImageFile.DetectAsync(stream);
+        if (type is null)
+            return BadRequest(new { message = "Файл не є зображенням JPG, PNG або WebP" });
+
+        var url = await pageContent.UploadImageAsync(slug, field, stream, type);
         return Ok(new UploadImageResponse(url));
     }
 }

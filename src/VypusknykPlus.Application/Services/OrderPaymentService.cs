@@ -18,6 +18,9 @@ public class OrderPaymentService(AppDbContext db, IBackgroundTaskRunner backgrou
 
     public async Task<OrderPaymentResponse> AddAsync(long orderId, AddOrderPaymentRequest request, string adminName)
     {
+        // Two admins may record the same transfer at once: the second one sees the first payment
+        await using var transaction = await RowLock.BeginAsync(db);
+        await RowLock.OrderAsync(db, orderId);
         var order = await db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId)
             ?? throw new KeyNotFoundException("Замовлення не знайдено");
 
@@ -42,6 +45,7 @@ public class OrderPaymentService(AppDbContext db, IBackgroundTaskRunner backgrou
         };
         db.OrderPayments.Add(payment);
         await db.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
 
         if (request.NotifyCustomer)
         {

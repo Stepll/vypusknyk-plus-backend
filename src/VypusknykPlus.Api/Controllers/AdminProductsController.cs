@@ -62,12 +62,12 @@ public class AdminProductsController : ControllerBase
         if (image is null || image.Length == 0)
             return BadRequest(new { message = "No image file provided." });
 
-        string[] allowed = ["image/jpeg", "image/png", "image/webp"];
-        if (!allowed.Contains(image.ContentType))
-            return BadRequest(new { message = "Only JPEG, PNG, and WebP images are supported." });
-
         await using var stream = image.OpenReadStream();
-        var result = await _admin.UploadProductImageAsync(id, stream, image.ContentType);
+        var type = await ImageFile.DetectAsync(stream);
+        if (type is null)
+            return BadRequest(new { message = "Файл не є зображенням JPG, PNG або WebP" });
+
+        var result = await _admin.UploadProductImageAsync(id, stream, type);
         return Ok(result);
     }
 

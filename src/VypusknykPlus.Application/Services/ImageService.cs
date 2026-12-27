@@ -69,11 +69,18 @@ public class ImageService : IImageService
         if (string.IsNullOrEmpty(imageKey))
             return null;
 
-        var host = string.IsNullOrEmpty(_settings.PublicEndpoint)
-            ? _settings.Endpoint
-            : _settings.PublicEndpoint;
+        return StorageUrl + imageKey;
+    }
 
-        return $"{host.TrimEnd('/')}/{_settings.BucketName}/{imageKey}";
+    public string StorageUrl
+    {
+        get
+        {
+            var host = string.IsNullOrEmpty(_settings.PublicEndpoint)
+                ? _settings.Endpoint
+                : _settings.PublicEndpoint;
+            return $"{host.TrimEnd('/')}/{_settings.BucketName}/";
+        }
     }
 
     public async Task EnsureBucketAsync(CancellationToken ct = default)

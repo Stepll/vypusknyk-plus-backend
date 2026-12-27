@@ -17,6 +17,7 @@ namespace VypusknykPlus.Tests.Services;
 
 public class SecurityTests : IDisposable
 {
+    private static readonly IImageService Images = Mock.Of<IImageService>(i => i.StorageUrl == "https://shop.example/storage/");
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly Mock<IPromotionService> _promotions = new();
@@ -28,7 +29,7 @@ public class SecurityTests : IDisposable
             .ReturnsAsync((decimal total, long? _, long? _, List<CartItemForDiscount> _) => new CalculateDiscountResponse { FinalTotal = total });
         var settings = new Mock<IAppSettingsService>();
         settings.Setup(s => s.GetPublicAsync()).ReturnsAsync([]);
-        _orders = new OrderService(_db, new OrderPricingService(_db), Mock.Of<ILogger<OrderService>>(), Mock.Of<IBackgroundTaskRunner>(), _promotions.Object, settings.Object);
+        _orders = new OrderService(_db, new OrderPricingService(_db), Mock.Of<ILogger<OrderService>>(), Mock.Of<IBackgroundTaskRunner>(), _promotions.Object, settings.Object, Images);
     }
 
     public void Dispose() => _db.Dispose();
@@ -62,6 +63,28 @@ public class SecurityTests : IDisposable
         Assert.Equal("2,3,4", await Mine());
 
         Assert.Empty((await _orders.GetGuestOrdersAsync("")).Items);
+    }
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(85.0, null, true)]
+    [InlineData(70.0, null, false)]
+    [InlineData(null, "https://evil.example/1.png", false)]
+    public async Task Order_IsRefused_WhenSumChangedOrPhotoIsForeign(double? seen, string? photo, bool ok)
+    {
+        _db.Products.Add(new Product { Id = 1, Name = "Медаль", Price = 85, Category = new ProductCategory { Id = 1, Name = "Медалі" } });
+        _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "НП", Slug = "nova-poshta", IsEnabled = true });
+        _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "50%", Slug = "prepay-50", IsEnabled = true });
+        _db.OrderStatuses.Add(new OrderStatus { Id = 1, Name = "Прийнято" });
+        await _db.SaveChangesAsync();
+        var create = () => _orders.CreateAsync(null, new CreateOrderRequest
+        {
+            Items = [new() { ProductId = 1, Name = "Медаль", Qty = 1, Price = 85, BadgeCustomization = photo is null ? null : new() { PhotoUrl = photo } }],
+            Delivery = new() { Method = "nova-poshta", City = "Київ", Warehouse = "№1" },
+            Recipient = new() { FullName = "Гість", Phone = "+380501112233" }, Payment = "prepay-50", ExpectedTotal = (decimal?)seen,
+        });
+        if (ok) Assert.Equal(85, (await create()).Total); else await Assert.ThrowsAsync<ArgumentException>(create);
+        Assert.Equal(ok ? 1 : 0, await _db.Orders.CountAsync());
     }
 
     [Theory]

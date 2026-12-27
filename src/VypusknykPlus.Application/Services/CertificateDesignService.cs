@@ -11,16 +11,18 @@ namespace VypusknykPlus.Application.Services;
 public class CertificateDesignService : ICertificateDesignService
 {
     private readonly AppDbContext _db;
+    private readonly IImageService _images;
 
-    public CertificateDesignService(AppDbContext db) => _db = db;
+    public CertificateDesignService(AppDbContext db, IImageService images) => (_db, _images) = (db, images);
 
     public async Task<CertificateDesignResponse> SaveAsync(long userId, SaveCertificateDesignRequest request)
     {
+        BuyerData.CheckCount(await _db.SavedCertificateDesigns.CountAsync(d => d.UserId == userId));
         var design = new SavedCertificateDesign
         {
             DesignName = request.DesignName,
             SavedAt = DateTime.UtcNow,
-            StateJson = request.State.GetRawText(),
+            StateJson = BuyerData.DesignJson(request.DesignName, request.State, BuyerData.MaxCertificate, _images.StorageUrl),
             UserId = userId,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
@@ -48,7 +50,7 @@ public class CertificateDesignService : ICertificateDesignService
             ?? throw new KeyNotFoundException("Дизайн не знайдено");
 
         design.DesignName = request.DesignName;
-        design.StateJson = request.State.GetRawText();
+        design.StateJson = BuyerData.DesignJson(request.DesignName, request.State, BuyerData.MaxCertificate, _images.StorageUrl);
         design.SavedAt = DateTime.UtcNow;
         design.UpdatedAt = DateTime.UtcNow;
 

@@ -19,6 +19,7 @@ public class DesignService : IDesignService
 
     public async Task<DesignResponse> SaveAsync(long userId, SaveDesignRequest request)
     {
+        BuyerData.CheckCount(await _db.SavedDesigns.CountAsync(d => d.UserId == userId));
         var design = new SavedDesign
         {
             DesignName = request.DesignName,

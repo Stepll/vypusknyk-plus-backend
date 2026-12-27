@@ -18,6 +18,7 @@ public class BadgeDesignsController : ControllerBase
     private long GetUserId() => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpPost]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
     public async Task<ActionResult<BadgeDesignResponse>> Save([FromBody] SaveBadgeDesignRequest request)
     {
         var response = await _service.SaveAsync(GetUserId(), request);
@@ -31,6 +32,7 @@ public class BadgeDesignsController : ControllerBase
     }
 
     [HttpPut("{id:long}")]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
     public async Task<ActionResult<BadgeDesignResponse>> Update(long id, [FromBody] SaveBadgeDesignRequest request)
     {
         var response = await _service.UpdateAsync(GetUserId(), id, request);

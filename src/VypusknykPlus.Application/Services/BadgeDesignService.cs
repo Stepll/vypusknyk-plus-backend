@@ -11,16 +11,18 @@ namespace VypusknykPlus.Application.Services;
 public class BadgeDesignService : IBadgeDesignService
 {
     private readonly AppDbContext _db;
+    private readonly IImageService _images;
 
-    public BadgeDesignService(AppDbContext db) => _db = db;
+    public BadgeDesignService(AppDbContext db, IImageService images) => (_db, _images) = (db, images);
 
     public async Task<BadgeDesignResponse> SaveAsync(long userId, SaveBadgeDesignRequest request)
     {
+        BuyerData.CheckCount(await _db.SavedBadgeDesigns.CountAsync(d => d.UserId == userId));
         var design = new SavedBadgeDesign
         {
             DesignName = request.DesignName,
             SavedAt = DateTime.UtcNow,
-            StateJson = request.State.GetRawText(),
+            StateJson = BuyerData.DesignJson(request.DesignName, request.State, BuyerData.PhotoBody, _images.StorageUrl),
             UserId = userId,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
@@ -48,7 +50,7 @@ public class BadgeDesignService : IBadgeDesignService
             ?? throw new KeyNotFoundException("Дизайн не знайдено");
 
         design.DesignName = request.DesignName;
-        design.StateJson = request.State.GetRawText();
+        design.StateJson = BuyerData.DesignJson(request.DesignName, request.State, BuyerData.PhotoBody, _images.StorageUrl);
         design.SavedAt = DateTime.UtcNow;
         design.UpdatedAt = DateTime.UtcNow;
 

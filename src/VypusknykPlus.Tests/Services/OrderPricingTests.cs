@@ -13,6 +13,7 @@ namespace VypusknykPlus.Tests.Services;
 
 public class OrderPricingTests : IDisposable
 {
+    private static readonly IImageService Images = Mock.Of<IImageService>(i => i.StorageUrl == "https://shop.example/storage/");
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly OrderPricingService _sut;
@@ -146,7 +147,7 @@ public class OrderPricingTests : IDisposable
         var settings = new Mock<IAppSettingsService>();
         settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["free_delivery_threshold"] = freeFrom });
         var orders = new OrderService(_db, _sut, new Mock<ILogger<OrderService>>().Object,
-            new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object);
+            new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object, Images);
 
         var request = new CreateOrderRequest
         {
@@ -202,7 +203,7 @@ public class OrderPricingTests : IDisposable
             var settings = new Mock<IAppSettingsService>();
             settings.Setup(s => s.GetPublicAsync()).ReturnsAsync([]);
             await new OrderService(db, new OrderPricingService(db), new Mock<ILogger<OrderService>>().Object,
-                new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object).CreateAsync(null, new CreateOrderRequest
+                new Mock<IBackgroundTaskRunner>().Object, promotions.Object, settings.Object, Images).CreateAsync(null, new CreateOrderRequest
             {
                 Items = [new() { ProductId = 1, Name = "Стрічка", Qty = 2, Price = 48 }],
                 Delivery = new() { Method = "nova-poshta", City = "Київ", Warehouse = "№1", CityRef = Guid.NewGuid(), WarehouseRef = warehouse },
@@ -218,7 +219,7 @@ public class OrderPricingTests : IDisposable
 
         // The buyer sees the order on the same device and keeps it after signing in
         var orders = new OrderService(check, new OrderPricingService(check), new Mock<ILogger<OrderService>>().Object,
-            new Mock<IBackgroundTaskRunner>().Object, new Mock<IPromotionService>().Object, new Mock<IAppSettingsService>().Object);
+            new Mock<IBackgroundTaskRunner>().Object, new Mock<IPromotionService>().Object, new Mock<IAppSettingsService>().Object, Images);
         Assert.Equal("Прийнято", Assert.Single((await orders.GetGuestOrdersAsync("guest")).Items).Status);
         Assert.Empty((await orders.GetGuestOrdersAsync("other")).Items);
         check.Users.Add(new User { Id = 50, FullName = "Покупець", Email = "b@example.com" });

@@ -25,6 +25,7 @@ public class OrdersController : ControllerBase
     private long GetUserId() => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpPost]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
     [EnableRateLimiting(RateLimits.Order)]
     [AllowAnonymous]
     public async Task<ActionResult<OrderResponse>> Create([FromBody] CreateOrderRequest request)
@@ -36,11 +37,12 @@ public class OrdersController : ControllerBase
 
     /// <summary>Current prices for cart items, in the same order.</summary>
     [HttpPost("quote")]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
     [EnableRateLimiting(RateLimits.Lookup)]
     [AllowAnonymous]
     public async Task<ActionResult<List<QuoteItemResponse>>> Quote([FromBody] QuoteRequest request)
     {
-        if (request.Items.Count > 200 || request.Items.Any(i => i.Qty is < 1 or > 100_000))
+        if (request.Items.Count > BuyerData.MaxItems || request.Items.Any(i => i.Qty is < 1 or > 100_000 || BuyerData.TooLong(i) is not null))
             return BadRequest(new { message = "Некоректний вміст кошика" });
 
         var priced = await _pricing.PriceAsync(request.Items);

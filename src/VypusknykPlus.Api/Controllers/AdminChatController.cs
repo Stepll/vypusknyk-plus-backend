@@ -23,9 +23,9 @@ public class AdminChatController : ControllerBase
     }
 
     [HttpGet("{conversationId:long}/messages")]
-    public async Task<IActionResult> GetMessages(long conversationId)
+    public async Task<IActionResult> GetMessages(long conversationId, [FromQuery] long? before)
     {
-        var result = await _chatService.GetMessagesAsync(conversationId);
+        var result = await _chatService.GetMessagesAsync(conversationId, before);
         return Ok(result);
     }
 }

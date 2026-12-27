@@ -36,36 +36,25 @@ public class ChatService : IChatService
 
     public async Task<List<ChatConversationListItem>> GetConversationsAsync()
     {
-        var conversations = await _db.ChatConversations
-            .AsNoTracking()
-            .Include(c => c.User)
-            .Include(c => c.Messages)
-            .OrderByDescending(c => c.LastMessageAt)
-            .ToListAsync();
-
-        return conversations.Select(MapConversation).ToList();
+        return await Summaries(_db.ChatConversations).OrderByDescending(c => c.LastMessageAt).Take(500).ToListAsync();
     }
 
     public async Task<ChatConversationListItem> GetConversationSummaryAsync(long conversationId)
     {
-        var conversation = await _db.ChatConversations
-            .AsNoTracking()
-            .Include(c => c.User)
-            .Include(c => c.Messages)
-            .FirstOrDefaultAsync(c => c.Id == conversationId)
+        return await Summaries(_db.ChatConversations.Where(c => c.Id == conversationId)).FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException($"Чат {conversationId} не знайдено");
-
-        return MapConversation(conversation);
     }
 
-    public async Task<List<ChatMessageDto>> GetMessagesAsync(long conversationId)
+    public async Task<List<ChatMessageDto>> GetMessagesAsync(long conversationId, long? before = null)
     {
-        return await _db.ChatMessages
+        var page = await _db.ChatMessages
             .AsNoTracking()
-            .Where(m => m.ConversationId == conversationId && !m.IsDeleted)
-            .OrderBy(m => m.SentAt)
-            .Select(m => MapMessage(m))
+            .Where(m => m.ConversationId == conversationId && !m.IsDeleted && (before == null || m.Id < before))
+            .OrderByDescending(m => m.Id)
+            .Take(IChatService.PageSize)
             .ToListAsync();
+        page.Reverse();
+        return page.Select(MapMessage).ToList();
     }
 
     public async Task<ChatMessageDto> SaveMessageAsync(long conversationId, ChatSenderType senderType, long senderId, string text)
@@ -114,27 +103,19 @@ public class ChatService : IChatService
         await _db.SaveChangesAsync();
     }
 
-    private static ChatConversationListItem MapConversation(ChatConversation c)
-    {
-        var lastMsg = c.Messages
-            .Where(m => !m.IsDeleted)
-            .OrderByDescending(m => m.SentAt)
-            .FirstOrDefault();
-
-        var unreadCount = c.Messages.Count(m => m.SenderType == ChatSenderType.User && !m.IsRead && !m.IsDeleted);
-
-        return new ChatConversationListItem
+    // Counted by the database: loading every message of every buyer gets slower each day
+    private static IQueryable<ChatConversationListItem> Summaries(IQueryable<ChatConversation> conversations) =>
+        conversations.AsNoTracking().Select(c => new ChatConversationListItem
         {
             Id = c.Id,
             UserId = c.UserId,
             UserFullName = c.User.FullName,
             UserEmail = c.User.Email,
-            LastMessage = lastMsg?.Text,
-            LastMessageAt = lastMsg?.SentAt,
-            UnreadCount = unreadCount,
+            LastMessage = c.Messages.Where(m => !m.IsDeleted).OrderByDescending(m => m.Id).Select(m => m.Text).FirstOrDefault(),
+            LastMessageAt = c.Messages.Where(m => !m.IsDeleted).OrderByDescending(m => m.Id).Select(m => (DateTime?)m.SentAt).FirstOrDefault(),
+            UnreadCount = c.Messages.Count(m => m.SenderType == ChatSenderType.User && !m.IsRead && !m.IsDeleted),
             IsClosedByAdmin = c.IsClosedByAdmin,
-        };
-    }
+        });
 
     private static ChatMessageDto MapMessage(ChatMessage m) => new()
     {
