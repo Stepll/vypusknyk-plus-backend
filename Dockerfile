@@ -16,7 +16,7 @@ RUN dotnet publish src/VypusknykPlus.Api/VypusknykPlus.Api.csproj \
     -c Release -o /app/publish --no-restore
 
 # ---- runtime stage ----
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 # curl is needed by HEALTHCHECK: the aspnet:8.0 image ships neither curl nor wget
