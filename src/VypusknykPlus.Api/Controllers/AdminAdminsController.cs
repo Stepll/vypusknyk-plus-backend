@@ -16,9 +16,11 @@ public class AdminAdminsController : ControllerBase
 {
     private readonly IAdminService _admin;
     private readonly IAdminAccessService _access;
+    private readonly IAdminAuthService _auth;
 
-    public AdminAdminsController(IAdminService admin, IAdminAccessService access)
+    public AdminAdminsController(IAdminService admin, IAdminAccessService access, IAdminAuthService auth)
     {
+        _auth = auth;
         _admin = admin;
         _access = access;
     }
@@ -62,7 +64,16 @@ public class AdminAdminsController : ControllerBase
     public async Task<IActionResult> ChangePassword(long id, [FromBody] ChangeAdminPasswordRequest request)
     {
         await _access.EnsureCanChangePasswordAsync(CurrentAdminId, id);
+        if (id == CurrentAdminId) await _auth.CheckPasswordAsync(id, request.CurrentPassword);
         await _admin.ChangeAdminPasswordAsync(id, request.NewPassword);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:long}/two-factor")]
+    public async Task<IActionResult> ResetTwoFactor(long id)
+    {
+        await _access.EnsureCanChangeRoleOfAdminAsync(CurrentAdminId);
+        await _auth.ResetTwoFactorAsync(CurrentAdminId, id);
         return NoContent();
     }
 

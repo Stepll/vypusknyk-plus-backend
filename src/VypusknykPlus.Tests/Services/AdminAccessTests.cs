@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.Entities;
@@ -30,7 +32,7 @@ public class AdminAccessTests : IDisposable
             new Admin { Id = Warehouse, Email = "w", RoleId = 3 },
             new Admin { Id = 4, Email = "d", RoleId = 1, IsDeleted = true });
         _db.SaveChanges();
-        _sut = new AdminAccessService(_db);
+        _sut = new AdminAccessService(_db, new AdminSecrets(Options.Create(new JwtSettings { Key = "k" }), new ConfigurationBuilder().Build()));
     }
 
     public void Dispose() => _db.Dispose();

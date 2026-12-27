@@ -18,7 +18,7 @@ namespace VypusknykPlus.Application.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -105,6 +105,34 @@ namespace VypusknykPlus.Application.Migrations
                     b.HasIndex("AdminId");
 
                     b.ToTable("AdminNotifications");
+                });
+
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.AdminSecurity", b =>
+                {
+                    b.Property<long>("AdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<List<string>>("DeviceHashes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("LastStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<List<string>>("RecoveryHashes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Secret")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("AdminId");
+
+                    b.ToTable("AdminSecurities");
                 });
 
             modelBuilder.Entity("VypusknykPlus.Application.Entities.AppSetting", b =>

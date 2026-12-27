@@ -51,6 +51,7 @@ builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Tim
 // No request logging: the check URL contains the buyer's Google token
 builder.Services.AddHttpClient<IGoogleAccounts, GoogleAccounts>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
 builder.Services.AddSingleton<AttemptLimiter>();
+builder.Services.AddSingleton<AdminSecrets>();
 builder.Services.AddRateLimits();
 builder.Services.AddScoped<IWaybillService, WaybillService>();
 builder.Services.AddScoped<ICustomerNotifier, CustomerNotifier>();

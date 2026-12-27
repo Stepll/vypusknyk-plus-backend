@@ -26,7 +26,12 @@ public class ChatHub : Hub
     {
         if (IsAdmin())
         {
-            if (await CanUseChatsAsync())
+            if (await CurrentAccessAsync() is not { } access)
+            {
+                Context.Abort();
+                return;
+            }
+            if (access.Can("chats"))
                 await Groups.AddToGroupAsync(Context.ConnectionId, "admins");
             await Groups.AddToGroupAsync(Context.ConnectionId, $"admin:{GetCallerId()}");
         }
@@ -70,7 +75,11 @@ public class ChatHub : Hub
     }
 
     private async Task<bool> CanUseChatsAsync() =>
-        (await _access.GetAsync(GetCallerId()))?.Can("chats") ?? false;
+        await CurrentAccessAsync() is { } access && access.Can("chats");
+
+    // Null after the admin was deleted or the password or role was changed
+    private async Task<AdminAccess?> CurrentAccessAsync() =>
+        await _access.GetAsync(GetCallerId()) is { } access && access.IsCurrent(Context.User!) ? access : null;
 
     // Admins need the "chats" page; a customer may only touch their own conversation
     private async Task EnsureParticipantAsync(long conversationId)

@@ -3,9 +3,14 @@ using VypusknykPlus.Application.Data;
 
 namespace VypusknykPlus.Application.Services;
 
-public record AdminAccess(long AdminId, bool IsSuperAdmin, IReadOnlyCollection<string> Pages)
+public record AdminAccess(long AdminId, bool IsSuperAdmin, IReadOnlyCollection<string> Pages, string Stamp = "")
 {
+    public const string StampClaim = "stamp";
+
     public bool Can(string page) => IsSuperAdmin || Pages.Contains(page);
+
+    /// <summary>False for a token given before the password or the role was changed.</summary>
+    public bool IsCurrent(System.Security.Claims.ClaimsPrincipal user) => user.FindFirst(StampClaim)?.Value == Stamp;
 }
 
 public interface IAdminAccessService
@@ -19,7 +24,7 @@ public interface IAdminAccessService
     Task EnsureCanSaveRoleAsync(long actorId, long? roleId, IEnumerable<string> newPages);
 }
 
-public class AdminAccessService(AppDbContext db) : IAdminAccessService
+public class AdminAccessService(AppDbContext db, AdminSecrets secrets) : IAdminAccessService
 {
     // Virtual super admin from env vars, has no row in Admins
     private const long EnvSuperAdminId = 0;
@@ -27,7 +32,7 @@ public class AdminAccessService(AppDbContext db) : IAdminAccessService
     public async Task<AdminAccess?> GetAsync(long adminId)
     {
         if (adminId == EnvSuperAdminId)
-            return new AdminAccess(adminId, true, []);
+            return new AdminAccess(adminId, true, [], secrets.SuperAdminStamp);
 
         var admin = await db.Admins.AsNoTracking()
             .Include(a => a.Role)
@@ -35,7 +40,8 @@ public class AdminAccessService(AppDbContext db) : IAdminAccessService
 
         return admin is null
             ? null
-            : new AdminAccess(adminId, admin.Role?.IsSuperAdmin ?? false, admin.Role?.Pages ?? []);
+            : new AdminAccess(adminId, admin.Role?.IsSuperAdmin ?? false, admin.Role?.Pages ?? [],
+                secrets.Stamp(admin.PasswordHash, admin.RoleId));
     }
 
     public async Task EnsureCanAssignRoleAsync(long actorId, long? roleId)

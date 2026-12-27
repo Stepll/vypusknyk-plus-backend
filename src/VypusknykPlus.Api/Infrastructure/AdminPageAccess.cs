@@ -47,9 +47,9 @@ public class AdminPageFilter(IAdminAccessService accessService) : IAsyncAuthoriz
             ? await accessService.GetAsync(id)
             : null;
 
-        if (access is null)
+        if (access is null || !access.IsCurrent(user))
         {
-            context.Result = new UnauthorizedObjectResult(new { status = 401, message = "Обліковий запис адміна недоступний" });
+            context.Result = new UnauthorizedObjectResult(new { status = 401, message = "Сесія закінчилась. Увійдіть знову" });
             return;
         }
 
