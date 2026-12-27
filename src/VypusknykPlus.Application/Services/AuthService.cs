@@ -44,7 +44,7 @@ public class AuthService : IAuthService
             throw new UnauthorizedAccessException("Невірний email або пароль");
 
         _attempts.Reset("login", request.Email);
-        _logger.LogInformation("User {Email} logged in", user.Email);
+        _logger.LogInformation("User {UserId} logged in", user.Id);
 
         ClaimOrdersByEmail(user.Id);
 
@@ -72,7 +72,7 @@ public class AuthService : IAuthService
         };
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
-        _logger.LogInformation("New user registered: {Email}", user.Email);
+        _logger.LogInformation("New user registered: {UserId}", user.Id);
 
         var capturedId = user.Id;
         var capturedEmail = user.Email!;
@@ -181,7 +181,7 @@ public class AuthService : IAuthService
             .CheckAndAwardAsync(verifiedUserId, new TaskTrigger { IsEmailVerified = true }));
         ClaimOrdersByEmail(verifiedUserId);
 
-        _logger.LogInformation("Email verified for user {Email}", verToken.User.Email);
+        _logger.LogInformation("Email verified for user {UserId}", verToken.User.Id);
     }
 
     public async Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request)
@@ -208,7 +208,7 @@ public class AuthService : IAuthService
         // Generate new tokens (rotation)
         var response = await ToAuthResponse(storedToken.User);
 
-        _logger.LogInformation("Refresh token rotated for user {Email}", storedToken.User.Email);
+        _logger.LogInformation("Refresh token rotated for user {UserId}", storedToken.UserId);
 
         return response;
     }
@@ -256,8 +256,8 @@ public class AuthService : IAuthService
 
         await _db.SaveChangesAsync();
 
-        _logger.LogInformation("User {Email} changed password, {Count} refresh tokens revoked",
-            user.Email, tokens.Count);
+        _logger.LogInformation("User {UserId} changed password, {Count} refresh tokens revoked",
+            user.Id, tokens.Count);
     }
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequest request)
@@ -270,7 +270,7 @@ public class AuthService : IAuthService
         // Always return success to prevent email enumeration
         if (user is null)
         {
-            _logger.LogWarning("Password reset requested for non-existent email {Email}", request.Email);
+            _logger.LogWarning("Password reset requested for an unknown email");
             return;
         }
 
@@ -298,7 +298,7 @@ public class AuthService : IAuthService
         _ = _background.Run("password reset email", sp => sp.GetRequiredService<IEmailService>()
             .SendPasswordResetEmailAsync(email, fullName, token));
 
-        _logger.LogInformation("Password reset token created for user {Email}", user.Email);
+        _logger.LogInformation("Password reset token created for user {UserId}", user.Id);
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequest request)
@@ -323,8 +323,8 @@ public class AuthService : IAuthService
 
         await _db.SaveChangesAsync();
 
-        _logger.LogInformation("Password reset completed for user {Email}, {Count} refresh tokens revoked",
-            resetToken.User.Email, refreshTokens.Count);
+        _logger.LogInformation("Password reset completed for user {UserId}, {Count} refresh tokens revoked",
+            resetToken.UserId, refreshTokens.Count);
     }
 
     private async Task<AuthResponse> ToAuthResponse(User user)
@@ -386,7 +386,7 @@ public class AuthService : IAuthService
                 user.IsEmailVerified = true;
                 user.UpdatedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
-                _logger.LogInformation("Google linked to existing user {Email}", user.Email);
+                _logger.LogInformation("Google linked to existing user {UserId}", user.Id);
             }
             else
             {
@@ -401,7 +401,7 @@ public class AuthService : IAuthService
                 };
                 _db.Users.Add(user);
                 await _db.SaveChangesAsync();
-                _logger.LogInformation("New user created via Google: {Email}", user.Email);
+                _logger.LogInformation("New user created via Google: {UserId}", user.Id);
 
                 var authResponse = await ToAuthResponse(user);
 

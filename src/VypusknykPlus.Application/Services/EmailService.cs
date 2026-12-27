@@ -25,7 +25,7 @@ public class EmailService : IEmailService
 
         await SendEmailAsync(toEmail, "Відновлення пароля — Випускник+", ResetBody(fullName, resetUrl));
 
-        _logger.LogInformation("Password reset email sent to {Email}", toEmail);
+        _logger.LogInformation("Password reset email sent");
     }
 
     public static string ResetBody(string fullName, string resetUrl) => $"""
@@ -138,7 +138,7 @@ public class EmailService : IEmailService
 
         await SendEmailAsync(toEmail, "Підтвердження email — Випускник+", ActivationBody(fullName, verifyUrl));
 
-        _logger.LogInformation("Activation email sent to {Email}", toEmail);
+        _logger.LogInformation("Activation email sent");
     }
 
     public static string ActivationBody(string fullName, string verifyUrl) => $"""
