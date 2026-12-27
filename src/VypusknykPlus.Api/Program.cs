@@ -175,6 +175,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (!string.IsNullOrEmpty(token) && path.StartsWithSegments("/hubs"))
                     ctx.Token = token;
                 return Task.CompletedTask;
+            },
+            // Admins and buyers have separate ID numbers: an admin token must not act as the buyer with the same number
+            OnTokenValidated = ctx =>
+            {
+                var path = ctx.HttpContext.Request.Path;
+                if (ctx.Principal!.IsInRole("Admin") && !path.StartsWithSegments("/api/v1/admin") && !path.StartsWithSegments("/hubs"))
+                    ctx.Fail("Admin token outside the admin API");
+                return Task.CompletedTask;
             }
         };
     });

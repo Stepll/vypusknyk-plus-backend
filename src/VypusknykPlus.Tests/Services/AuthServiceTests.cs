@@ -130,7 +130,7 @@ public class AuthServiceTests : IDisposable
 
         var oldToken = new RefreshToken
         {
-            Token = "valid-refresh-token",
+            Token = TokenHash.Of("valid-refresh-token"),
             ExpiresAt = DateTime.UtcNow.AddDays(30),
             CreatedAt = DateTime.UtcNow,
             UserId = user.Id,
@@ -153,7 +153,7 @@ public class AuthServiceTests : IDisposable
         _db.Users.Add(user);
         _db.RefreshTokens.Add(new RefreshToken
         {
-            Token = "revoked-token",
+            Token = TokenHash.Of("revoked-token"),
             ExpiresAt = DateTime.UtcNow.AddDays(30),
             CreatedAt = DateTime.UtcNow,
             IsRevoked = true,
@@ -164,6 +164,54 @@ public class AuthServiceTests : IDisposable
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _sut.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = "revoked-token" }));
+    }
+
+    private async Task<(User User, string First)> SignInAsync()
+    {
+        var user = CreateUser("family@test.com", "Password123!");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        return (user, (await _sut.LoginAsync(new LoginRequest { Email = user.Email!, Password = "Password123!" })).RefreshToken);
+    }
+
+    private Task<AuthResponse> RefreshAsync(string token) => _sut.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = token });
+
+    [Fact]
+    public async Task Refresh_SameTokenFromTwoTabs_BothGetASession()
+    {
+        var (_, first) = await SignInAsync();
+
+        var tabOne = await RefreshAsync(first);
+        var tabTwo = await RefreshAsync(first);
+
+        await RefreshAsync(tabOne.RefreshToken);
+        await RefreshAsync(tabTwo.RefreshToken);
+        Assert.False(await _db.RefreshTokens.AnyAsync(t => t.Token == first));
+    }
+
+    [Fact]
+    public async Task Refresh_OldTokenComesBack_EndsOnlyThatSession()
+    {
+        var (_, first) = await SignInAsync();
+        var other = (await _sut.LoginAsync(new LoginRequest { Email = "family@test.com", Password = "Password123!" })).RefreshToken;
+        var next = await RefreshAsync(first);
+        (await _db.RefreshTokens.SingleAsync(t => t.Token == TokenHash.Of(first))).RotatedAt = DateTime.UtcNow.AddMinutes(-2);
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RefreshAsync(first));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RefreshAsync(next.RefreshToken));
+        await RefreshAsync(other);
+    }
+
+    [Fact]
+    public async Task Refresh_JustUsedTokenAfterPasswordChange_GivesNothing()
+    {
+        var (user, first) = await SignInAsync();
+        await RefreshAsync(first);
+        await _sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest { CurrentPassword = "Password123!", NewPassword = "NewPassword123!" });
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => RefreshAsync(first));
     }
 
     // ── ChangePassword ────────────────────────────────────────────────────────
@@ -240,8 +288,8 @@ public class AuthServiceTests : IDisposable
 
         Assert.Equal((user.Id, true, "g1"), (result.Id, user.IsEmailVerified, user.GoogleId));
         Assert.Equal(confirmed, user.PasswordHash is not null);
-        Assert.Equal(!confirmed, (await _db.RefreshTokens.SingleAsync(t => t.Token == before.RefreshToken)).IsRevoked);
-        Assert.False((await _db.RefreshTokens.SingleAsync(t => t.Token == result.RefreshToken)).IsRevoked);
+        Assert.Equal(!confirmed, (await _db.RefreshTokens.SingleAsync(t => t.Token == TokenHash.Of(before.RefreshToken))).IsRevoked);
+        Assert.False((await _db.RefreshTokens.SingleAsync(t => t.Token == TokenHash.Of(result.RefreshToken))).IsRevoked);
 
         // The next sign-in keeps a password the owner may have set by then
         user.PasswordHash = "set later";

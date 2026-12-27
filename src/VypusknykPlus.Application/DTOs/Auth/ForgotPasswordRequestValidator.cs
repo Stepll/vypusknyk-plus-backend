@@ -21,6 +21,6 @@ public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequ
 
         RuleFor(x => x.NewPassword)
             .NotEmpty().WithMessage("Новий пароль обов'язковий")
-            .MinimumLength(6).WithMessage("Пароль має містити щонайменше 6 символів");
+            .MinimumLength(8).WithMessage("Пароль має містити щонайменше 8 символів");
     }
 }

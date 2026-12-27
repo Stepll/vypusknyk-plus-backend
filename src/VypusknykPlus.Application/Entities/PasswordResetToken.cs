@@ -3,6 +3,7 @@ namespace VypusknykPlus.Application.Entities;
 public class PasswordResetToken
 {
     public long Id { get; set; }
+    /// <summary>SHA-256 of the token, see TokenHash.</summary>
     public string Token { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }

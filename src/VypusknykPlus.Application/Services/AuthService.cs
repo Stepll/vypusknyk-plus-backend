@@ -15,6 +15,8 @@ namespace VypusknykPlus.Application.Services;
 
 public class AuthService : IAuthService
 {
+    private static readonly TimeSpan SameTokenGrace = TimeSpan.FromSeconds(60);
+
     private readonly AppDbContext _db;
     private readonly JwtSettings _jwt;
     private readonly IBackgroundTaskRunner _background;
@@ -133,9 +135,10 @@ public class AuthService : IAuthService
         foreach (var t in oldTokens)
             t.IsUsed = true;
 
+        var secret = GenerateSecureToken();
         var token = new EmailVerificationToken
         {
-            Token = GenerateSecureToken(),
+            Token = TokenHash.Of(secret),
             ExpiresAt = DateTime.UtcNow.AddHours(24),
             CreatedAt = DateTime.UtcNow,
             UserId = userId
@@ -144,7 +147,7 @@ public class AuthService : IAuthService
         db.EmailVerificationTokens.Add(token);
         await db.SaveChangesAsync();
 
-        await emailService.SendActivationEmailAsync(email, fullName, token.Token);
+        await emailService.SendActivationEmailAsync(email, fullName, secret);
     }
 
     public async Task SendActivationEmailForUserAsync(User user)
@@ -163,9 +166,10 @@ public class AuthService : IAuthService
 
     public async Task VerifyEmailAsync(string token)
     {
+        var hash = TokenHash.Of(token);
         var verToken = await _db.EmailVerificationTokens
             .Include(t => t.User)
-            .FirstOrDefaultAsync(t => t.Token == token);
+            .FirstOrDefaultAsync(t => t.Token == hash);
 
         if (verToken is null || !verToken.IsValid)
             throw new ArgumentException("Невалідне або протерміноване посилання підтвердження");
@@ -186,27 +190,41 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request)
     {
+        var hash = TokenHash.Of(request.RefreshToken);
         var storedToken = await _db.RefreshTokens
             .Include(rt => rt.User)
-            .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken);
+            .FirstOrDefaultAsync(rt => rt.Token == hash);
 
         if (storedToken is null)
             throw new UnauthorizedAccessException("Невалідний refresh token");
 
-        if (storedToken.IsRevoked)
-        {
-            _logger.LogWarning("Attempt to use revoked refresh token for user {UserId}", storedToken.UserId);
-            throw new UnauthorizedAccessException("Refresh token відкликано");
-        }
-
         if (storedToken.IsExpired)
             throw new UnauthorizedAccessException("Refresh token протермінований");
 
-        // Revoke old token
-        storedToken.IsRevoked = true;
+        if (storedToken.IsRevoked)
+        {
+            var alive = await _db.RefreshTokens
+                .Where(rt => rt.Family == storedToken.Family && !rt.IsRevoked)
+                .ToListAsync();
+
+            // Two tabs may send the same token at once. No live token in the family means that the session was ended
+            if (alive.Count == 0 || storedToken.RotatedAt is null || DateTime.UtcNow - storedToken.RotatedAt > SameTokenGrace)
+            {
+                // An old token came back: either the buyer or a thief holds the copy, so neither keeps the session
+                foreach (var token in alive) token.IsRevoked = true;
+                await _db.SaveChangesAsync();
+                _logger.LogWarning("Used refresh token came back for user {UserId}, {Count} sessions ended", storedToken.UserId, alive.Count);
+                throw new UnauthorizedAccessException("Refresh token відкликано");
+            }
+        }
+        else
+        {
+            storedToken.IsRevoked = true;
+            storedToken.RotatedAt = DateTime.UtcNow;
+        }
 
         // Generate new tokens (rotation)
-        var response = await ToAuthResponse(storedToken.User);
+        var response = await ToAuthResponse(storedToken.User, storedToken.Family);
 
         _logger.LogInformation("Refresh token rotated for user {UserId}", storedToken.UserId);
 
@@ -281,10 +299,10 @@ public class AuthService : IAuthService
         foreach (var t in oldTokens)
             t.IsUsed = true;
 
+        var token = GenerateSecureToken();
         var resetToken = new PasswordResetToken
         {
-            
-            Token = GenerateSecureToken(),
+            Token = TokenHash.Of(token),
             ExpiresAt = DateTime.UtcNow.AddHours(1),
             CreatedAt = DateTime.UtcNow,
             UserId = user.Id
@@ -294,7 +312,7 @@ public class AuthService : IAuthService
         await _db.SaveChangesAsync();
 
         // In the background: a mail failure or delay in the response would reveal that the account exists
-        var (email, fullName, token) = (user.Email!, user.FullName, resetToken.Token);
+        var (email, fullName) = (user.Email!, user.FullName);
         _ = _background.Run("password reset email", sp => sp.GetRequiredService<IEmailService>()
             .SendPasswordResetEmailAsync(email, fullName, token));
 
@@ -303,9 +321,10 @@ public class AuthService : IAuthService
 
     public async Task ResetPasswordAsync(ResetPasswordRequest request)
     {
+        var hash = TokenHash.Of(request.Token);
         var resetToken = await _db.PasswordResetTokens
             .Include(t => t.User)
-            .FirstOrDefaultAsync(t => t.Token == request.Token);
+            .FirstOrDefaultAsync(t => t.Token == hash);
 
         if (resetToken is null || !resetToken.IsValid)
             throw new ArgumentException("Невалідний або протермінований токен відновлення");
@@ -327,9 +346,9 @@ public class AuthService : IAuthService
             resetToken.UserId, refreshTokens.Count);
     }
 
-    private async Task<AuthResponse> ToAuthResponse(User user)
+    private async Task<AuthResponse> ToAuthResponse(User user, string? family = null)
     {
-        var refreshToken = await CreateRefreshToken(user.Id);
+        var refreshToken = await CreateRefreshToken(user.Id, family);
 
         return new AuthResponse
         {
@@ -339,16 +358,17 @@ public class AuthService : IAuthService
             FullName = user.FullName,
             Phone = user.Phone,
             Token = GenerateJwtToken(user),
-            RefreshToken = refreshToken.Token
+            RefreshToken = refreshToken
         };
     }
 
-    private async Task<RefreshToken> CreateRefreshToken(long userId)
+    private async Task<string> CreateRefreshToken(long userId, string? family)
     {
+        var secret = GenerateSecureToken();
         var refreshToken = new RefreshToken
         {
-            
-            Token = GenerateSecureToken(),
+            Token = TokenHash.Of(secret),
+            Family = family ?? Guid.NewGuid().ToString("N"),
             ExpiresAt = DateTime.UtcNow.AddDays(_jwt.RefreshTokenExpirationInDays),
             CreatedAt = DateTime.UtcNow,
             UserId = userId
@@ -357,7 +377,7 @@ public class AuthService : IAuthService
         _db.RefreshTokens.Add(refreshToken);
         await _db.SaveChangesAsync();
 
-        return refreshToken;
+        return secret;
     }
 
     public async Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request)

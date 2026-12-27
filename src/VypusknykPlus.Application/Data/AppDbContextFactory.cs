@@ -14,7 +14,8 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
     {
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql(
-            "Host=localhost;Port=5432;Database=vypusknyk_plus;Username=postgres;Password=postgres");
+            Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? "Host=localhost;Port=5432;Database=vypusknyk_plus;Username=postgres;Password=postgres");
         return new AppDbContext(optionsBuilder.Options);
     }
 }

@@ -18,6 +18,8 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
             .HasForeignKey(rt => rt.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        builder.Property(rt => rt.Family).IsRequired().HasMaxLength(40);
+        builder.HasIndex(rt => rt.Family);
         builder.HasIndex(rt => rt.UserId);
     }
 }
