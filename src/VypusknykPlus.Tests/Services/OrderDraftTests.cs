@@ -46,12 +46,14 @@ public class OrderDraftTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private Task<OrderResponse> Create(string source) => _orders.CreateAsync(7, new CreateOrderRequest
+    private Task<OrderResponse> Create(string source) => _orders.CreateAsync(7, Request(), source);
+
+    private static CreateOrderRequest Request() => new()
     {
         Items = [new() { ProductId = 1, Name = "Медаль", Qty = 2, Price = 85 }],
         Delivery = new() { Method = "nova-poshta", City = "Київ", Warehouse = "№1" },
         Recipient = new() { FullName = "Олена", Phone = "+380501112233" }, Payment = "prepay-50", GuestToken = "link", UserPromoCardId = 5,
-    }, source);
+    };
 
     private void NoDiscountUsed(Times times) => _promotions.Verify(p => p.RecordUsagesAsync(It.IsAny<long>(), It.IsAny<long?>(),
         It.IsAny<long?>(), It.IsAny<decimal>(), It.IsAny<long?>(), It.IsAny<decimal>()), times);
@@ -59,7 +61,8 @@ public class OrderDraftTests : IDisposable
     [Fact]
     public async Task Draft_StartsNothing_UntilConfirmed_AndIsConfirmedOnce()
     {
-        var id = (await Create(OrderSource.Agent)).Id;
+        var created = await Create(OrderSource.Agent);
+        var (id, token) = (created.Id, created.DraftToken!);
         var order = await _db.Orders.Include(o => o.OrderStatus).SingleAsync();
         Assert.True(order.OrderStatus.IsDraft);
         Assert.Equal("agent", order.Source);
@@ -67,7 +70,7 @@ public class OrderDraftTests : IDisposable
         Assert.Empty(_started);
         Assert.Empty(await _db.Users.ToListAsync());
         NoDiscountUsed(Times.Never());
-        Assert.Empty((await _orders.GetGuestOrdersAsync("link")).Items);
+        Assert.Empty((await _orders.GetGuestOrdersAsync(token)).Items);
 
         await _orders.ConfirmDraftAsync(id);
 
@@ -76,7 +79,7 @@ public class OrderDraftTests : IDisposable
         Assert.Equal((await _db.Users.SingleAsync()).Id, order.UserId);
         Assert.Equal(["task check after order", "new order notification", "order confirmation email"], _started);
         NoDiscountUsed(Times.Once());
-        Assert.Single((await _orders.GetGuestOrdersAsync("link")).Items);
+        Assert.Single((await _orders.GetGuestOrdersAsync(token)).Items);
 
         await Assert.ThrowsAsync<ArgumentException>(() => _orders.ConfirmDraftAsync(id));
         Assert.Equal(3, _started.Count);
@@ -112,6 +115,79 @@ public class OrderDraftTests : IDisposable
         await _orders.ConfirmDraftAsync(id);
         await _admin.UpdateOrderStatusAsync(id, "Виробництво");
         await Assert.ThrowsAsync<ArgumentException>(() => _admin.UpdateOrderStatusAsync(id, "Чернетка від агента"));
+    }
+
+    [Fact]
+    public async Task Link_IsMadeByTheServer_AndOpensOnlyDraftsOfAssistants()
+    {
+        var token = (await Create(OrderSource.Agent)).DraftToken!;
+        Assert.True(Guid.TryParse(token, out _));
+        Assert.NotEqual(token, (await Create(OrderSource.Agent)).DraftToken);
+
+        var site = await _orders.CreateAsync(null, Request());
+        Assert.Null(site.DraftToken);
+        foreach (var other in new[] { "link", "", " ", "no-such" })
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => _orders.GetDraftAsync(other));
+
+        var page = await _orders.GetDraftAsync(token);
+        Assert.True(page.IsDraft);
+        Assert.Equal((170m, 85m, 1), (page.Order.Total, page.Order.RequiredPrepayment, page.Content.Items.Single().ProductId));
+        Assert.Null(page.Content.GuestToken);
+    }
+
+    [Fact]
+    public async Task Buyer_CorrectsAndConfirms_WhatTheyHaveSeen()
+    {
+        var token = (await Create(OrderSource.Agent)).DraftToken!;
+        var first = await _orders.GetDraftAsync(token);
+
+        var content = Request();
+        content.Items[0].Qty = 3;
+        content.Items[0].NamesData = new() { School = "Ліцей 1", Groups = [new() { ClassName = "11-А", Names = "Коваль Олена\nБондар Іван" }] };
+        content.Recipient.Phone = "067 111 22 33";
+        await Task.Delay(5);
+        var edited = await _orders.UpdateDraftAsync(token, new() { Version = first.Version, Content = content });
+
+        Assert.Equal(3 * 85 + 2 * 20, edited.Order.Total);
+        Assert.Equal("Коваль Олена\nБондар Іван", edited.Content.Items.Single().NamesData!.Groups.Single().Names);
+        Assert.Equal("+380671112233", edited.Content.Recipient.Phone);
+        Assert.True(edited.IsDraft);
+        Assert.Empty(_started);
+        Assert.Equal("agent", (await _db.Orders.SingleAsync()).Source);
+        Assert.Single(await _db.OrderItems.ToListAsync());
+
+        // Another tab still shows the old list
+        await Assert.ThrowsAsync<ArgumentException>(() => _orders.ConfirmDraftAsync(token, new() { Version = first.Version }, null));
+        await Assert.ThrowsAsync<ArgumentException>(() => _orders.UpdateDraftAsync(token, new() { Version = first.Version, Content = content }));
+
+        var done = await _orders.ConfirmDraftAsync(token, new() { Version = edited.Version }, 7);
+        Assert.Equal((false, "Прийнято"), (done.IsDraft, done.Order.Status));
+        Assert.Equal(7, (await _db.Orders.SingleAsync()).UserId);
+        Assert.Equal(3, _started.Count);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _orders.ConfirmDraftAsync(token, new() { Version = done.Version }, null));
+        await Assert.ThrowsAsync<ArgumentException>(() => _orders.UpdateDraftAsync(token, new() { Version = done.Version, Content = content }));
+        Assert.Equal(3, _started.Count);
+        Assert.False((await _orders.GetDraftAsync(token)).IsDraft);
+    }
+
+    [Fact]
+    public async Task ChangedPrice_IsShownBeforeConfirmation()
+    {
+        var token = (await Create(OrderSource.Agent)).DraftToken!;
+        var seen = await _orders.GetDraftAsync(token);
+        (await _db.Products.SingleAsync()).Price = 100;
+        await _db.SaveChangesAsync();
+
+        await Task.Delay(5);
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => _orders.ConfirmDraftAsync(token, new() { Version = seen.Version }, null));
+        Assert.Contains("змінилась", error.Message);
+        Assert.Empty(_started);
+
+        var now = await _orders.GetDraftAsync(token);
+        Assert.Equal((200m, 100m, true), (now.Order.Total, now.Content.Items.Single().Price, now.IsDraft));
+        await _orders.ConfirmDraftAsync(token, new() { Version = now.Version }, null);
+        Assert.Equal(3, _started.Count);
     }
 
     [Fact]

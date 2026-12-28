@@ -10,7 +10,7 @@ using VypusknykPlus.Application.ValueObjects;
 
 namespace VypusknykPlus.Application.Services;
 
-public class OrderService : IOrderService
+public partial class OrderService : IOrderService
 {
     private const string AcceptedStatus = "Прийнято";
 
@@ -44,6 +44,64 @@ public class OrderService : IOrderService
             request.UserPromoCardId = null;
         }
 
+        var (deliveryMethod, paymentMethod) = await MethodsAsync(request);
+        var (orderItems, cartItems, originalTotal) = await PriceItemsAsync(request, checkPrices: true);
+
+        // Lets a customer without an account see the order on the same device.
+        // For a draft it is the secret part of the link to its page, so only the server makes it.
+        var guestToken = draft ? Guid.NewGuid().ToString() : userId.HasValue ? null : request.GuestToken;
+
+        // Discounts and promo cards belong to the signed-in buyer, a typed phone does not open them
+        var accountId = userId;
+        request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
+        if (!draft && !userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
+            userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
+
+        // From here to the commit parallel orders of the same buyer or with the same promo code wait for each other,
+        // so a one-time discount or the last use of a code goes to one order only
+        await using var transaction = await RowLock.BeginAsync(_db);
+        if (accountId.HasValue) await RowLock.UserAsync(_db, accountId.Value);
+        if (request.UserPromoCardId.HasValue) await RowLock.PromoCodeAsync(_db, request.UserPromoCardId.Value);
+
+        var discount = await _promotions.CalculateDiscountAsync(originalTotal, request.UserPromoCardId, accountId, cartItems);
+        if (request.ExpectedTotal is { } expected && Math.Abs(expected - discount.FinalTotal) > 0.05m)
+            throw new ArgumentException("Знижка змінилась, тому сума замовлення інша. Перевірте її та підтвердьте ще раз");
+
+        var order = new Order
+        {
+            OrderNumber = GenerateOrderNumber(),
+            StatusId = await _db.OrderStatuses
+                .Where(s => draft ? s.IsDraft : s.Name == AcceptedStatus)
+                .Select(s => s.Id)
+                .FirstAsync(),
+            Source = source,
+            UserId = userId,
+            IsAnonymous = false,
+            GuestToken = guestToken,
+            Items = orderItems,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        Fill(order, request, deliveryMethod, paymentMethod);
+        await SetTotalsAsync(order, discount);
+
+        _db.Orders.Add(order);
+        await _db.SaveChangesAsync();
+
+        if (!draft) await RecordDiscountsAsync(order);
+        if (transaction is not null) await transaction.CommitAsync();
+
+        _logger.LogInformation("Order {OrderNumber} created for user {UserId}, total {Total}",
+            order.OrderNumber, userId, order.Total);
+
+        if (!draft) Announce(order);
+        var response = MapToResponse(order);
+        if (draft) response.DraftToken = guestToken;
+        return response;
+    }
+
+    private async Task<(DeliveryMethod, PaymentMethod)> MethodsAsync(CreateOrderRequest request)
+    {
         var deliveryMethod = await _db.DeliveryMethods
             .FirstOrDefaultAsync(dm => dm.Slug == request.Delivery.Method.ToLower() && dm.IsEnabled)
             ?? throw new ArgumentException("Невідомий або неактивний метод доставки");
@@ -56,6 +114,12 @@ public class OrderService : IOrderService
         if (paymentMethod.Slug == PaymentMethod.CashOnDelivery && request.Items.Any(OrderPricingService.HasNames))
             throw new ArgumentException("Вироби з іменами виготовляємо після передоплати. Оберіть інший спосіб оплати");
 
+        return (deliveryMethod, paymentMethod);
+    }
+
+    /// <param name="checkPrices">Refuse the request when the buyer saw other prices.</param>
+    private async Task<(List<OrderItem> Items, List<CartItemForDiscount> Cart, decimal Total)> PriceItemsAsync(CreateOrderRequest request, bool checkPrices)
+    {
         foreach (var item in request.Items)
             BuyerData.CheckPhoto(item.BadgeCustomization?.PhotoUrl, _images.StorageUrl);
 
@@ -66,7 +130,7 @@ public class OrderService : IOrderService
             if (priced[n].Error is { } error)
                 throw new ArgumentException($"«{item.Name}»: {error}");
             // The customer must pay exactly what they saw; a stale cart is refreshed via /orders/quote
-            if (Math.Abs(item.Price - priced[n].LineTotal / item.Qty) > 0.01m)
+            if (checkPrices && Math.Abs(item.Price - priced[n].LineTotal / item.Qty) > 0.01m)
                 throw new ArgumentException("Ціни в кошику застаріли. Оновіть сторінку та перевірте суму замовлення");
         }
 
@@ -86,6 +150,7 @@ public class OrderService : IOrderService
 
         var orderItems = request.Items.Select((i, n) => new OrderItem
         {
+            ProductId = i.ProductId,
             Name = i.Name,
             Quantity = i.Qty,
             Price = Math.Round(priced[n].LineTotal / i.Qty, 2),
@@ -106,83 +171,46 @@ public class OrderService : IOrderService
             UnitPrice = priced[n].LineTotal / i.Qty
         }).ToList();
 
-        // Lets a customer without an account see the order on the same device
-        var guestToken = userId.HasValue ? null : request.GuestToken;
+        return (orderItems, cartItems, originalTotal);
+    }
 
-        // Discounts and promo cards belong to the signed-in buyer, a typed phone does not open them
-        var accountId = userId;
-        request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
-        if (!draft && !userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
-            userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
+    private static void Fill(Order order, CreateOrderRequest request, DeliveryMethod deliveryMethod, PaymentMethod paymentMethod)
+    {
+        order.DeliveryMethodId = deliveryMethod.Id;
+        order.DeliveryMethod = deliveryMethod;
+        order.Delivery = new DeliveryInfo
+        {
+            City = request.Delivery.City,
+            Warehouse = request.Delivery.Warehouse,
+            CityRef = request.Delivery.CityRef?.ToString(),
+            WarehouseRef = request.Delivery.WarehouseRef?.ToString(),
+            PostalCode = request.Delivery.PostalCode
+        };
+        order.Recipient = new RecipientInfo
+        {
+            FullName = request.Recipient.FullName,
+            Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? ""
+        };
+        order.PaymentMethodId = paymentMethod.Id;
+        order.PaymentMethod = paymentMethod;
+        order.Email = request.Email;
+        order.Comment = request.Comment;
+    }
 
-        // From here to the commit parallel orders of the same buyer or with the same promo code wait for each other,
-        // so a one-time discount or the last use of a code goes to one order only
-        await using var transaction = await RowLock.BeginAsync(_db);
-        if (accountId.HasValue) await RowLock.UserAsync(_db, accountId.Value);
-        if (request.UserPromoCardId.HasValue) await RowLock.PromoCodeAsync(_db, request.UserPromoCardId.Value);
-
-        var discount = await _promotions.CalculateDiscountAsync(originalTotal, request.UserPromoCardId, accountId, cartItems);
+    private async Task SetTotalsAsync(Order order, CalculateDiscountResponse discount)
+    {
         var total = discount.FinalTotal;
-        if (request.ExpectedTotal is { } expected && Math.Abs(expected - total) > 0.05m)
-            throw new ArgumentException("Знижка змінилась, тому сума замовлення інша. Перевірте її та підтвердьте ще раз");
-
         var allSettings = await _appSettings.GetPublicAsync();
         if (allSettings.TryGetValue("min_order_amount", out var minStr) && decimal.TryParse(minStr, out var minAmount) && total < minAmount)
             throw new ArgumentException($"Мінімальна сума замовлення — {minAmount:0} грн");
 
-        var order = new Order
-        {
-            OrderNumber = GenerateOrderNumber(),
-            StatusId = await _db.OrderStatuses
-                .Where(s => draft ? s.IsDraft : s.Name == AcceptedStatus)
-                .Select(s => s.Id)
-                .FirstAsync(),
-            Source = source,
-            Total = total,
-            FreeDelivery = allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
-                && decimal.TryParse(freeStr, NumberStyles.Number, CultureInfo.InvariantCulture, out var freeFrom) && freeFrom > 0 && total >= freeFrom,
-            PromotionId = discount.AppliedPromotion?.Id,
-            PromotionDiscount = discount.PromotionDiscount,
-            PromoCodeId = discount.AppliedPromoCode?.Id,
-            PromoCodeDiscount = discount.PromoCodeDiscount,
-            DeliveryMethodId = deliveryMethod.Id,
-            DeliveryMethod = deliveryMethod,
-            Delivery = new DeliveryInfo
-            {
-                City = request.Delivery.City,
-                Warehouse = request.Delivery.Warehouse,
-                CityRef = request.Delivery.CityRef?.ToString(),
-                WarehouseRef = request.Delivery.WarehouseRef?.ToString(),
-                PostalCode = request.Delivery.PostalCode
-            },
-            Recipient = new RecipientInfo
-            {
-                FullName = request.Recipient.FullName,
-                Phone = request.Recipient.Phone
-            },
-            PaymentMethodId = paymentMethod.Id,
-            PaymentMethod = paymentMethod,
-            Email = request.Email,
-            Comment = request.Comment,
-            UserId = userId,
-            IsAnonymous = false,
-            GuestToken = guestToken,
-            Items = orderItems,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
-
-        if (!draft) await RecordDiscountsAsync(order);
-        if (transaction is not null) await transaction.CommitAsync();
-
-        _logger.LogInformation("Order {OrderNumber} created for user {UserId}, total {Total}",
-            order.OrderNumber, userId, total);
-
-        if (!draft) Announce(order);
-        return MapToResponse(order);
+        order.Total = total;
+        order.FreeDelivery = allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
+            && decimal.TryParse(freeStr, NumberStyles.Number, CultureInfo.InvariantCulture, out var freeFrom) && freeFrom > 0 && total >= freeFrom;
+        order.PromotionId = discount.AppliedPromotion?.Id;
+        order.PromotionDiscount = discount.PromotionDiscount;
+        order.PromoCodeId = discount.AppliedPromoCode?.Id;
+        order.PromoCodeDiscount = discount.PromoCodeDiscount;
     }
 
     /// <summary>
@@ -195,18 +223,24 @@ public class OrderService : IOrderService
         await RowLock.OrderAsync(_db, orderId); // two confirmations at once must not announce it twice
         var order = await FullOrders().FirstOrDefaultAsync(o => o.Id == orderId)
             ?? throw new KeyNotFoundException("Замовлення не знайдено");
+        await AcceptDraftAsync(order, null);
+        if (transaction is not null) await transaction.CommitAsync();
+
+        _logger.LogInformation("Draft order {OrderNumber} confirmed in the admin panel", order.OrderNumber);
+        Announce(order);
+    }
+
+    private async Task AcceptDraftAsync(Order order, long? accountId)
+    {
         if (!order.OrderStatus.IsDraft) throw new ArgumentException("Замовлення вже підтверджено");
 
+        order.UserId ??= accountId;
         if (!order.UserId.HasValue && !string.IsNullOrWhiteSpace(order.Recipient.Phone))
             order.UserId = await FindOrCreateGuestUserAsync(order.Recipient.Phone, order.Recipient.FullName);
         order.OrderStatus = await _db.OrderStatuses.FirstAsync(s => s.Name == AcceptedStatus);
         order.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await RecordDiscountsAsync(order);
-        if (transaction is not null) await transaction.CommitAsync();
-
-        _logger.LogInformation("Draft order {OrderNumber} confirmed", order.OrderNumber);
-        Announce(order);
     }
 
     private Task RecordDiscountsAsync(Order order) => _promotions.RecordUsagesAsync(

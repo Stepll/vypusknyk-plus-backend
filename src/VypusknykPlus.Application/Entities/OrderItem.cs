@@ -4,6 +4,8 @@ namespace VypusknykPlus.Application.Entities;
 
 public class OrderItem : BaseEntity
 {
+    /// <summary>Null for ribbons, badges and certificates made in the constructor.</summary>
+    public long? ProductId { get; set; }
     public string Name { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal Price { get; set; }

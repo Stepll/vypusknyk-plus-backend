@@ -110,3 +110,11 @@ public class CreateOrderRequestValidator : AbstractValidator<CreateOrderRequest>
             .MaximumLength(200);
     }
 }
+
+public class UpdateOrderDraftRequestValidator : AbstractValidator<UpdateOrderDraftRequest>
+{
+    public UpdateOrderDraftRequestValidator()
+    {
+        RuleFor(x => x.Content).NotNull().SetValidator(new CreateOrderRequestValidator());
+    }
+}

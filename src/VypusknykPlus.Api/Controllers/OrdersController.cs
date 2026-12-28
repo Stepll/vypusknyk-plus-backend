@@ -73,6 +73,28 @@ public class OrdersController : ControllerBase
         return Ok(response);
     }
 
+    /// <summary>What an AI assistant has collected, for the buyer to check. The token is a secret from the link.</summary>
+    [HttpGet("draft/{token}")]
+    [EnableRateLimiting(RateLimits.Lookup)]
+    [AllowAnonymous]
+    public async Task<ActionResult<OrderDraftResponse>> GetDraft(string token) => Ok(await _orderService.GetDraftAsync(token));
+
+    [HttpPut("draft/{token}")]
+    [RequestSizeLimit(BuyerData.PhotoBody)]
+    [EnableRateLimiting(RateLimits.Order)]
+    [AllowAnonymous]
+    public async Task<ActionResult<OrderDraftResponse>> UpdateDraft(string token, [FromBody] UpdateOrderDraftRequest request) =>
+        Ok(await _orderService.UpdateDraftAsync(token, request));
+
+    [HttpPost("draft/{token}/confirm")]
+    [EnableRateLimiting(RateLimits.Order)]
+    [AllowAnonymous]
+    public async Task<ActionResult<OrderDraftResponse>> ConfirmDraft(string token, [FromBody] ConfirmOrderDraftRequest request)
+    {
+        long? userId = User.Identity?.IsAuthenticated == true ? GetUserId() : null;
+        return Ok(await _orderService.ConfirmDraftAsync(token, request, userId));
+    }
+
     [HttpPost("claim")]
     public async Task<IActionResult> ClaimGuestOrders([FromBody] ClaimGuestOrdersRequest request)
     {
