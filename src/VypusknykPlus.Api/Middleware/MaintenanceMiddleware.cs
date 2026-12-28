@@ -18,6 +18,7 @@ public class MaintenanceMiddleware(RequestDelegate next)
             var isExempt = path.StartsWith("/api/v1/admin") ||
                            path.StartsWith("/api/v1/settings") ||
                            path.StartsWith("/hubs/") ||
+                           path.StartsWith("/mcp/admin") ||
                            path == "/healthz";
 
             if (!isExempt)

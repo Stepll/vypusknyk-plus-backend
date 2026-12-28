@@ -40,9 +40,6 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
     private const string LabelUrl = "https://my.novaposhta.ua/orders/printMarking100x100";
     private const string Slug = "nova-poshta";
     private const string TypicalWeight = "2";
-    private static readonly TimeZoneInfo Kyiv =
-        // Newer systems have only the new name, older ones only the old one
-        TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Kyiv", out var zone) ? zone : TimeZoneInfo.FindSystemTimeZoneById("Europe/Kiev");
     private static readonly TimeSpan CacheFor = TimeSpan.FromHours(1);
 
     public async Task<List<NovaPoshtaCity>> SearchCitiesAsync(string search, CancellationToken ct = default)
@@ -151,7 +148,7 @@ public class NovaPoshtaService(HttpClient http, AppDbContext db, IMemoryCache ca
         {
             ["PayerType"] = r.SenderPays == true ? "Sender" : "Recipient",
             ["PaymentMethod"] = "Cash",
-            ["DateTime"] = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Kyiv).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+            ["DateTime"] = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, KyivTime.Zone).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
             ["CargoType"] = "Parcel",
             ["ServiceType"] = r.Warehouse.Contains("поштомат", StringComparison.OrdinalIgnoreCase) ? "WarehousePostomat" : "WarehouseWarehouse",
             ["SeatsAmount"] = "1",

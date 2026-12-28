@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<Admin> Admins => Set<Admin>();
     public DbSet<AdminSecurity> AdminSecurities => Set<AdminSecurity>();
+    public DbSet<AdminMcpToken> AdminMcpTokens => Set<AdminMcpToken>();
     public DbSet<Role> Roles => Set<Role>();
 
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();

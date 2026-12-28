@@ -20,6 +20,8 @@ public class CustomerNotifier(
     private const string ProductionStatus = "Виробництво";
     public const string ShippedStatus = "Відправлено";
 
+    public static bool WritesAbout(string statusName) => statusName is ProductionStatus or ShippedStatus;
+
     public async Task OrderPlacedAsync(long orderId)
     {
         var order = await LoadAsync(orderId);
@@ -39,7 +41,7 @@ public class CustomerNotifier(
 
     public async Task StatusChangedAsync(long orderId, string statusName)
     {
-        if (statusName is not (ProductionStatus or ShippedStatus)) return;
+        if (!WritesAbout(statusName)) return;
         var order = await LoadAsync(orderId);
 
         if (statusName == ProductionStatus)

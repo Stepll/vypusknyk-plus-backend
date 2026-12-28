@@ -1,9 +1,12 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Services;
 using VypusknykPlus.Application.Services.Assistant;
 
@@ -14,22 +17,26 @@ public static class McpSetup
     public static void AddShopMcp(this IServiceCollection services)
     {
         services.AddScoped<ShopAssistant>();
-        // Ukrainian letters as they are: escaped ones cost the assistant several times more
-        var json = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions)
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        };
+        services.AddScoped<AdminAssistant>();
 
         // The library's own log is off in appsettings.json: it calls a mistyped tool name an error, and the monitor counts errors.
         // Real failures are logged below
-        services.AddMcpServer(o =>
+        services.AddMcpServer()
+            .WithHttpTransport(o =>
             {
-                o.ServerInfo = new Implementation { Name = "vypusknyk-plus", Title = "Випускник+", Version = "1.0.0" };
-                o.ServerInstructions = ShopTools.Instructions;
+                o.Stateless = true;
+                // In the stateless mode this runs for every request, so a call can't reach a tool that is not in its list
+                o.ConfigureSessionOptions = (http, server, _) =>
+                {
+                    var isAdmin = http.Request.Path.StartsWithSegments(AdminMcpAuth.Path);
+                    server.ServerInfo = isAdmin
+                        ? new Implementation { Name = "vypusknyk-plus-admin", Title = "Випускник+ Адмінка", Version = "1.0.0" }
+                        : new Implementation { Name = "vypusknyk-plus", Title = "Випускник+", Version = "1.0.0" };
+                    server.ServerInstructions = isAdmin ? AdminTools.Instructions : ShopTools.Instructions;
+                    server.ToolCollection = [.. isAdmin ? AdminToolsFor(AdminMcpAuth.AccessOf(http)) : Shop];
+                    return Task.CompletedTask;
+                };
             })
-            .WithHttpTransport(o => o.Stateless = true)
-            .WithTools<ShopTools>(json)
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, ct) =>
             {
                 // Only the name and the result go to the log: arguments hold names, phones and addresses
@@ -53,6 +60,32 @@ public static class McpSetup
                 }
             }));
     }
+
+    public static void MapShopMcp(this IEndpointRouteBuilder app)
+    {
+        app.MapMcp("/mcp").RequireRateLimiting(RateLimits.Assistant);
+        app.MapMcp(AdminMcpAuth.Path + "/{token?}").RequireRateLimiting(RateLimits.Assistant)
+            .RequireAuthorization(p => p.AddAuthenticationSchemes(AdminMcpAuth.Scheme).RequireAuthenticatedUser());
+    }
+
+    private static readonly JsonSerializerOptions Json = new(McpJsonUtilities.DefaultOptions)
+    {
+        // Ukrainian letters as they are: escaped ones cost the assistant several times more
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private static readonly List<McpServerTool> Shop = ToolsOf<ShopTools>().Select(t => t.Tool).ToList();
+    private static readonly List<(McpServerTool Tool, MethodInfo Method)> Admin = ToolsOf<AdminTools>();
+
+    public static IEnumerable<McpServerTool> AdminToolsFor(AdminAccess? access) => access is null ? [] : Admin
+        .Where(t => AdminPageFilter.IsAllowed(access, t.Method.GetCustomAttribute<AdminPageAttribute>(),
+            isRead: t.Method.GetCustomAttribute<McpServerToolAttribute>()!.ReadOnly, isSelf: false))
+        .Select(t => t.Tool);
+
+    private static List<(McpServerTool Tool, MethodInfo Method)> ToolsOf<T>() where T : class => typeof(T).GetMethods()
+        .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null)
+        .Select(m => (McpServerTool.Create(m, context => ActivatorUtilities.CreateInstance<T>(context.Services!), new() { SerializerOptions = Json }), m)).ToList();
 
     private static CallToolResult Error(string message) => new() { IsError = true, Content = [new TextContentBlock { Text = message }] };
 

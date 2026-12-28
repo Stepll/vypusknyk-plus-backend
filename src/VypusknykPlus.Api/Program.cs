@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using FluentValidation;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -113,6 +114,7 @@ builder.Services.AddScoped<ICertificateDesignService, CertificateDesignService>(
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IAdminAuthService, AdminAuthService>();
+builder.Services.AddScoped<IAdminMcpTokenService, AdminMcpTokenService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IDeliveryService, DeliveryService>();
 builder.Services.AddScoped<IAdminRoleService, AdminRoleService>();
@@ -190,7 +192,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 return Task.CompletedTask;
             }
         };
-    });
+    })
+    .AddScheme<AuthenticationSchemeOptions, AdminMcpAuth>(AdminMcpAuth.Scheme, null);
 
 builder.Services.AddAuthorization();
 
@@ -267,6 +270,7 @@ using (var scope = app.Services.CreateScope())
 
 // --- Middleware pipeline ---
 app.UseForwardedHeaders();
+app.Use(AdminMcpAuth.HideToken);
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<MaintenanceMiddleware>();
@@ -284,7 +288,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
-app.MapMcp("/mcp").RequireRateLimiting(RateLimits.Assistant);
+app.MapShopMcp();
 
 app.Run();
 
