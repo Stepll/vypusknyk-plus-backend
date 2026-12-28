@@ -26,7 +26,7 @@ public class AdminService : IAdminService
         _background = background;
     }
 
-    public async Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status, bool awaitingPayment = false)
+    public async Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status, bool awaitingPayment = false, string? source = null)
     {
         var query = _db.Orders
             .Include(o => o.Items)
@@ -43,6 +43,11 @@ public class AdminService : IAdminService
 
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(o => o.OrderStatus.Name == status);
+        if (!string.IsNullOrWhiteSpace(source))
+            query = query.Where(o => o.Source == source);
+        // Drafts are shown only to those who look for them: by status or among the orders of assistants
+        if (awaitingPayment || string.IsNullOrWhiteSpace(status) && source != OrderSource.Agent)
+            query = query.Confirmed(_db);
 
         // The same rule as OrderPayment.Required, in a form the database understands
         if (awaitingPayment)
@@ -72,9 +77,9 @@ public class AdminService : IAdminService
     /// </summary>
     public async Task<List<OrderBoardColumn>> GetOrderBoardAsync()
     {
-        var statuses = await _db.OrderStatuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var statuses = await _db.OrderStatuses.AsNoTracking().Where(s => !s.IsDraft).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
         var since = DateTime.UtcNow.AddDays(-14);
-        var orders = await _db.Orders.AsNoTracking()
+        var orders = await _db.Orders.AsNoTracking().Confirmed(_db)
             .Where(o => !o.OrderStatus.IsFinal || o.UpdatedAt >= since)
             .Select(o => new
             {
@@ -141,6 +146,8 @@ public class AdminService : IAdminService
     {
         var orderStatus = await _db.OrderStatuses.FirstOrDefaultAsync(s => s.Name == status)
             ?? throw new ArgumentException($"Невідомий статус: {status}");
+        if (orderStatus.IsDraft) throw new ArgumentException("Підтверджене замовлення не можна повернути в чернетки");
+        await _db.EnsureConfirmedAsync(id);
 
         var order = await _db.Orders
             .Include(o => o.DeliveryMethod)
@@ -184,6 +191,7 @@ public class AdminService : IAdminService
     {
         var order = await _db.Orders.Include(o => o.DeliveryMethod).Include(o => o.OrderStatus).FirstOrDefaultAsync(o => o.Id == id)
             ?? throw new KeyNotFoundException($"Замовлення {id} не знайдено");
+        await _db.EnsureConfirmedAsync(id);
         if (order.DeliveryMethod.Slug == "nova-poshta")
             throw new ArgumentException("Для Нової Пошти створіть накладну, номер зʼявиться сам");
 
@@ -831,6 +839,8 @@ public class AdminService : IAdminService
         OrderNumber = o.OrderNumber,
         CreatedAt = o.CreatedAt,
         Status = o.OrderStatus?.Name ?? string.Empty,
+        Source = o.Source,
+        IsDraft = o.OrderStatus?.IsDraft ?? false,
         Total = o.Total,
         FreeDelivery = o.FreeDelivery,
         IsAnonymous = o.IsAnonymous,

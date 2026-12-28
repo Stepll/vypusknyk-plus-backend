@@ -10,6 +10,7 @@ public class OrderStatusResponse
     public int SortOrder { get; set; }
     public bool IsFinal { get; set; }
     public bool IsActive { get; set; }
+    public bool IsDraft { get; set; }
 }
 
 public class SaveOrderStatusRequest

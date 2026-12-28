@@ -20,6 +20,10 @@ public class AdminOrderResponse
     public string OrderNumber { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public string Status { get; set; } = string.Empty;
+    /// <summary>site, agent, bot or admin.</summary>
+    public string Source { get; set; } = string.Empty;
+    /// <summary>Waits for a person's confirmation.</summary>
+    public bool IsDraft { get; set; }
     public decimal Total { get; set; }
     public bool FreeDelivery { get; set; }
     public bool IsAnonymous { get; set; }

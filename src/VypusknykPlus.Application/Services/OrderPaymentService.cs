@@ -23,6 +23,7 @@ public class OrderPaymentService(AppDbContext db, IBackgroundTaskRunner backgrou
         await RowLock.OrderAsync(db, orderId);
         var order = await db.Orders.Include(o => o.Payments).FirstOrDefaultAsync(o => o.Id == orderId)
             ?? throw new KeyNotFoundException("Замовлення не знайдено");
+        await db.EnsureConfirmedAsync(orderId);
 
         var amount = Math.Round(request.Amount, 2);
         var left = order.Total - order.Payments.Sum(p => p.Amount);

@@ -11,6 +11,10 @@ public class DashboardService : IDashboardService
 
     public DashboardService(AppDbContext db) => _db = db;
 
+    // Drafts are not sales
+    private IQueryable<Order> Orders => _db.Orders.Confirmed(_db);
+    private IQueryable<OrderItem> OrderItems => _db.OrderItems.Confirmed(_db);
+
     public async Task<DashboardResponse> GetAsync()
     {
         var now = DateTime.UtcNow;
@@ -34,7 +38,7 @@ public class DashboardService : IDashboardService
 
     private async Task<List<DashboardRecentOrder>> GetRecentOrdersAsync()
     {
-        return await _db.Orders
+        return await Orders
             .Include(o => o.OrderStatus)
             .AsNoTracking()
             .OrderByDescending(o => o.CreatedAt)
@@ -54,11 +58,11 @@ public class DashboardService : IDashboardService
 
     private async Task<DashboardRevenueBlock> GetRevenueBlockAsync(DateTime monthStart, DateTime prevMonthStart)
     {
-        var currentMonth = await _db.Orders
+        var currentMonth = await Orders
             .Where(o => o.CreatedAt >= monthStart)
             .SumAsync(o => (decimal?)o.Total) ?? 0;
 
-        var previousMonth = await _db.Orders
+        var previousMonth = await Orders
             .Where(o => o.CreatedAt >= prevMonthStart && o.CreatedAt < monthStart)
             .SumAsync(o => (decimal?)o.Total) ?? 0;
 
@@ -70,7 +74,7 @@ public class DashboardService : IDashboardService
             .Select(s => s.Id)
             .ToListAsync();
 
-        var shippedDates = await _db.Orders
+        var shippedDates = await Orders
             .Where(o => finalStatusIds.Contains(o.StatusId))
             .Select(o => new { o.CreatedAt, o.UpdatedAt })
             .ToListAsync();
@@ -91,10 +95,11 @@ public class DashboardService : IDashboardService
     {
         var statuses = await _db.OrderStatuses
             .AsNoTracking()
+            .Where(s => !s.IsDraft)
             .OrderBy(s => s.SortOrder)
             .ToListAsync();
 
-        var counts = await _db.Orders
+        var counts = await Orders
             .GroupBy(o => o.StatusId)
             .Select(g => new { StatusId = g.Key, Count = g.Count() })
             .ToListAsync();
@@ -103,8 +108,8 @@ public class DashboardService : IDashboardService
 
         var finalStatusIds = statuses.Where(s => s.IsFinal).Select(s => s.Id).ToList();
 
-        var newThisWeek = await _db.Orders.CountAsync(o => o.CreatedAt >= weekAgo);
-        var stuck = await _db.Orders.CountAsync(
+        var newThisWeek = await Orders.CountAsync(o => o.CreatedAt >= weekAgo);
+        var stuck = await Orders.CountAsync(
             o => !finalStatusIds.Contains(o.StatusId) && o.UpdatedAt < stuckThreshold);
 
         return new DashboardOrdersBlock
@@ -125,7 +130,7 @@ public class DashboardService : IDashboardService
 
     private async Task<List<DashboardChartPoint>> GetChartAsync(DateTime fromDate, DateTime now)
     {
-        var orders = await _db.Orders
+        var orders = await Orders
             .Where(o => o.CreatedAt >= fromDate)
             .Select(o => o.CreatedAt.Date)
             .ToListAsync();
@@ -242,12 +247,12 @@ public class DashboardService : IDashboardService
         var periodLength = currentEnd - currentStart;
         var previousEnd = previousStart + periodLength;
 
-        var current = await _db.Orders
+        var current = await Orders
             .Where(o => o.CreatedAt >= currentStart && o.CreatedAt <= currentEnd)
             .Select(o => new { o.Total, o.CreatedAt })
             .ToListAsync();
 
-        var previous = await _db.Orders
+        var previous = await Orders
             .Where(o => o.CreatedAt >= previousStart && o.CreatedAt < previousEnd)
             .Select(o => new { o.Total })
             .ToListAsync();
@@ -292,7 +297,7 @@ public class DashboardService : IDashboardService
         if (period == "year")
         {
             var yearStart = new DateTime(now.Year - 1, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var orders = await _db.Orders
+            var orders = await Orders
                 .Where(o => o.CreatedAt >= yearStart)
                 .Select(o => new { o.CreatedAt, o.Total })
                 .ToListAsync();
@@ -314,7 +319,7 @@ public class DashboardService : IDashboardService
         else
         {
             var fromDate = now.Date.AddDays(-29);
-            var orders = await _db.Orders
+            var orders = await Orders
                 .Where(o => o.CreatedAt >= fromDate)
                 .Select(o => new { o.CreatedAt, o.Total })
                 .ToListAsync();
@@ -341,7 +346,7 @@ public class DashboardService : IDashboardService
             ? new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             : new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        var deliveryMethods = await _db.Orders
+        var deliveryMethods = await Orders
             .Where(o => o.CreatedAt >= start)
             .GroupBy(o => new { o.DeliveryMethod.Slug, o.DeliveryMethod.Name })
             .Select(g => new DashboardDistributionItem
@@ -351,7 +356,7 @@ public class DashboardService : IDashboardService
             })
             .ToListAsync();
 
-        var ribbonItems = await _db.OrderItems
+        var ribbonItems = await OrderItems
             .Include(oi => oi.Order)
             .Where(oi => oi.Order.CreatedAt >= start && oi.RibbonCustomization != null)
             .Select(oi => new
@@ -408,7 +413,7 @@ public class DashboardService : IDashboardService
 
         var activeCount = await _db.Products.CountAsync();
 
-        var query = _db.OrderItems.Select(oi => new { oi.Name, oi.Quantity, oi.Order.CreatedAt });
+        var query = OrderItems.Select(oi => new { oi.Name, oi.Quantity, oi.Order.CreatedAt });
         if (fromDate.HasValue)
             query = query.Where(x => x.CreatedAt >= fromDate.Value);
 
@@ -505,7 +510,7 @@ public class DashboardService : IDashboardService
             .ToDictionary(g => g.Key, g => g.First());
 
         // Order items in period
-        var itemsQuery = _db.OrderItems
+        var itemsQuery = OrderItems
             .Include(oi => oi.Order)
             .AsNoTracking()
             .AsQueryable();
@@ -602,7 +607,7 @@ public class DashboardService : IDashboardService
 
     private async Task<List<DashboardTopCategoryBlock>> GetTopProductsAsync()
     {
-        var items = await _db.OrderItems
+        var items = await OrderItems
             .Where(oi => oi.ProductCategory != null)
             .Select(oi => new { oi.ProductCategory, oi.Name, oi.Quantity })
             .ToListAsync();

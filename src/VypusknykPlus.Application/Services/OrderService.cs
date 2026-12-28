@@ -12,6 +12,8 @@ namespace VypusknykPlus.Application.Services;
 
 public class OrderService : IOrderService
 {
+    private const string AcceptedStatus = "Прийнято";
+
     private readonly AppDbContext _db;
     private readonly IOrderPricingService _pricing;
     private readonly ILogger<OrderService> _logger;
@@ -31,8 +33,17 @@ public class OrderService : IOrderService
         _images = images;
     }
 
-    public async Task<OrderResponse> CreateAsync(long? userId, CreateOrderRequest request)
+    public async Task<OrderResponse> CreateAsync(long? userId, CreateOrderRequest request, string source = OrderSource.Site)
     {
+        // What an assistant collected belongs to nobody until a person confirms it:
+        // no guest record, no use of a discount, no letters
+        var draft = source == OrderSource.Agent;
+        if (draft)
+        {
+            userId = null;
+            request.UserPromoCardId = null;
+        }
+
         var deliveryMethod = await _db.DeliveryMethods
             .FirstOrDefaultAsync(dm => dm.Slug == request.Delivery.Method.ToLower() && dm.IsEnabled)
             ?? throw new ArgumentException("Невідомий або неактивний метод доставки");
@@ -101,7 +112,7 @@ public class OrderService : IOrderService
         // Discounts and promo cards belong to the signed-in buyer, a typed phone does not open them
         var accountId = userId;
         request.Recipient.Phone = PhoneNumber.Normalize(request.Recipient.Phone) ?? "";
-        if (!userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
+        if (!draft && !userId.HasValue && !string.IsNullOrWhiteSpace(request.Recipient.Phone))
             userId = await FindOrCreateGuestUserAsync(request.Recipient.Phone, request.Recipient.FullName);
 
         // From here to the commit parallel orders of the same buyer or with the same promo code wait for each other,
@@ -123,9 +134,10 @@ public class OrderService : IOrderService
         {
             OrderNumber = GenerateOrderNumber(),
             StatusId = await _db.OrderStatuses
-                .Where(s => s.Name == "Прийнято")
+                .Where(s => draft ? s.IsDraft : s.Name == AcceptedStatus)
                 .Select(s => s.Id)
                 .FirstAsync(),
+            Source = source,
             Total = total,
             FreeDelivery = allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
                 && decimal.TryParse(freeStr, NumberStyles.Number, CultureInfo.InvariantCulture, out var freeFrom) && freeFrom > 0 && total >= freeFrom,
@@ -163,18 +175,50 @@ public class OrderService : IOrderService
         _db.Orders.Add(order);
         await _db.SaveChangesAsync();
 
-        await _promotions.RecordUsagesAsync(
-            order.Id, userId,
-            discount.AppliedPromotion?.Id, discount.PromotionDiscount,
-            discount.AppliedPromoCode?.Id, discount.PromoCodeDiscount);
+        if (!draft) await RecordDiscountsAsync(order);
         if (transaction is not null) await transaction.CommitAsync();
 
         _logger.LogInformation("Order {OrderNumber} created for user {UserId}, total {Total}",
             order.OrderNumber, userId, total);
 
-        if (userId.HasValue)
+        if (!draft) Announce(order);
+        return MapToResponse(order);
+    }
+
+    /// <summary>
+    /// A person confirmed the draft: it becomes an ordinary order, and everything that happens
+    /// right after an order is placed happens now.
+    /// </summary>
+    public async Task ConfirmDraftAsync(long orderId)
+    {
+        await using var transaction = await RowLock.BeginAsync(_db);
+        await RowLock.OrderAsync(_db, orderId); // two confirmations at once must not announce it twice
+        var order = await FullOrders().FirstOrDefaultAsync(o => o.Id == orderId)
+            ?? throw new KeyNotFoundException("Замовлення не знайдено");
+        if (!order.OrderStatus.IsDraft) throw new ArgumentException("Замовлення вже підтверджено");
+
+        if (!order.UserId.HasValue && !string.IsNullOrWhiteSpace(order.Recipient.Phone))
+            order.UserId = await FindOrCreateGuestUserAsync(order.Recipient.Phone, order.Recipient.FullName);
+        order.OrderStatus = await _db.OrderStatuses.FirstAsync(s => s.Name == AcceptedStatus);
+        order.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        await RecordDiscountsAsync(order);
+        if (transaction is not null) await transaction.CommitAsync();
+
+        _logger.LogInformation("Draft order {OrderNumber} confirmed", order.OrderNumber);
+        Announce(order);
+    }
+
+    private Task RecordDiscountsAsync(Order order) => _promotions.RecordUsagesAsync(
+        order.Id, order.UserId, order.PromotionId, order.PromotionDiscount, order.PromoCodeId, order.PromoCodeDiscount);
+
+    /// <summary>Tasks of the buyer, the notification for admins and the letter with the payment details.</summary>
+    private void Announce(Order order)
+    {
+        var total = order.Total;
+        if (order.UserId.HasValue)
         {
-            var capturedUserId = userId.Value;
+            var capturedUserId = order.UserId.Value;
             _ = _background.Run("task check after order", sp => sp.GetRequiredService<ITaskService>()
                 .CheckAndAwardAsync(capturedUserId, new TaskTrigger
                 {
@@ -186,23 +230,21 @@ public class OrderService : IOrderService
         var notifContext = new Dictionary<string, string>
         {
             ["orderNumber"] = order.OrderNumber,
-            ["customerName"] = request.Recipient.FullName,
-            ["customerPhone"] = request.Recipient.Phone ?? "",
-            ["customerEmail"] = request.Email ?? "",
-            ["total"] = originalTotal.ToString("F2"),
-            ["itemCount"] = orderItems.Count.ToString(),
-            ["deliveryCity"] = request.Delivery.City ?? "",
-            ["deliveryMethod"] = deliveryMethod.Name,
-            ["paymentMethod"] = paymentMethod.Name,
-            ["comment"] = request.Comment ?? "",
+            ["customerName"] = order.Recipient.FullName,
+            ["customerPhone"] = order.Recipient.Phone ?? "",
+            ["customerEmail"] = order.Email ?? "",
+            ["total"] = (total + order.PromotionDiscount + order.PromoCodeDiscount).ToString("F2"),
+            ["itemCount"] = order.Items.Count.ToString(),
+            ["deliveryCity"] = order.Delivery.City ?? "",
+            ["deliveryMethod"] = order.DeliveryMethod.Name,
+            ["paymentMethod"] = order.PaymentMethod.Name,
+            ["comment"] = order.Comment ?? "",
         };
         var (orderId, orderNumber) = (order.Id, order.OrderNumber);
         _ = _background.Run("new order notification", sp => sp.GetRequiredService<INotificationService>()
             .OnNewOrderAsync(orderId, orderNumber, notifContext));
 
         _ = _background.Run("order confirmation email", sp => sp.GetRequiredService<ICustomerNotifier>().OrderPlacedAsync(orderId));
-
-        return MapToResponse(order);
     }
 
     private IQueryable<Order> FullOrders() => _db.Orders
@@ -238,7 +280,7 @@ public class OrderService : IOrderService
     {
         if (string.IsNullOrWhiteSpace(guestToken)) return new OrderListResponse();
 
-        var orders = await FullOrders()
+        var orders = await FullOrders().Confirmed(_db)
             .Where(o => o.GuestToken == guestToken)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
@@ -259,7 +301,7 @@ public class OrderService : IOrderService
         var email = user.IsEmailVerified && !string.IsNullOrWhiteSpace(user.Email) ? user.Email.ToLowerInvariant() : null;
         if (token is null && email is null) return;
 
-        var orders = await _db.Orders
+        var orders = await _db.Orders.Confirmed(_db)
             .Where(o => o.UserId == null || o.User!.IsGuest)
             .Where(o => token != null && o.GuestToken == token || email != null && o.Email != null && o.Email.ToLower() == email)
             .ToListAsync();

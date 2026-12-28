@@ -5,7 +5,7 @@ namespace VypusknykPlus.Application.Services;
 
 public interface IAdminService
 {
-    Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status, bool awaitingPayment = false);
+    Task<PagedResponse<AdminOrderResponse>> GetOrdersAsync(int page, int pageSize, string? status, bool awaitingPayment = false, string? source = null);
     Task<List<OrderBoardColumn>> GetOrderBoardAsync();
     Task<AdminOrderResponse?> GetOrderAsync(long id);
     Task UpdateOrderStatusAsync(long id, string status, string? adminName = null);

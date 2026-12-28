@@ -1108,6 +1108,13 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<long?>("PromotionId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("site");
+
                     b.Property<long>("StatusId")
                         .HasColumnType("bigint");
 
@@ -1247,6 +1254,9 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDraft")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsFinal")

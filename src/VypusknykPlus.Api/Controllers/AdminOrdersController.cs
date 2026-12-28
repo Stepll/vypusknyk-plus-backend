@@ -16,11 +16,13 @@ public class AdminOrdersController : ControllerBase
 {
     private readonly IAdminService _admin;
     private readonly IOrderPaymentService _payments;
+    private readonly IOrderService _orders;
 
-    public AdminOrdersController(IAdminService admin, IOrderPaymentService payments)
+    public AdminOrdersController(IAdminService admin, IOrderPaymentService payments, IOrderService orders)
     {
         _admin = admin;
         _payments = payments;
+        _orders = orders;
     }
 
     [HttpGet]
@@ -28,9 +30,10 @@ public class AdminOrdersController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? status = null,
-        [FromQuery] bool awaitingPayment = false)
+        [FromQuery] bool awaitingPayment = false,
+        [FromQuery] string? source = null)
     {
-        return Ok(await _admin.GetOrdersAsync(page, pageSize, status, awaitingPayment));
+        return Ok(await _admin.GetOrdersAsync(page, pageSize, status, awaitingPayment, source));
     }
 
     [HttpGet("board")]
@@ -48,6 +51,14 @@ public class AdminOrdersController : ControllerBase
     {
         var adminName = User.FindFirstValue(ClaimTypes.Name) ?? "";
         await _admin.UpdateOrderStatusAsync(id, request.Status, adminName);
+        return NoContent();
+    }
+
+    /// <summary>Turns a draft made by an AI assistant into an ordinary order.</summary>
+    [HttpPost("{id:long}/confirm")]
+    public async Task<IActionResult> Confirm(long id)
+    {
+        await _orders.ConfirmDraftAsync(id);
         return NoContent();
     }
 

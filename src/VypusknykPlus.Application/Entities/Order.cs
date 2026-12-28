@@ -7,6 +7,8 @@ public class Order : BaseEntity
     public string OrderNumber { get; set; } = string.Empty;
     public long StatusId { get; set; }
     public OrderStatus OrderStatus { get; set; } = null!;
+    /// <summary>One of OrderSource.</summary>
+    public string Source { get; set; } = "site";
     public decimal Total { get; set; }
     /// <summary>The shop pays for delivery. Fixed when the order is made, so a later change of the threshold does not break the promise.</summary>
     public bool FreeDelivery { get; set; }

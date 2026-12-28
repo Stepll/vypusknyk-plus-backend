@@ -18,7 +18,7 @@ public class OrderStatusesController : ControllerBase
     {
         var statuses = await _db.OrderStatuses
             .AsNoTracking()
-            .Where(s => s.IsActive)
+            .Where(s => s.IsActive && !s.IsDraft)
             .OrderBy(s => s.SortOrder)
             .ToListAsync();
 

@@ -214,6 +214,7 @@ public class WarehouseService(AppDbContext db) : IWarehouseService
     {
         if (request.Quantity <= 0)
             throw new ArgumentException("Кількість має бути більше 0.");
+        if (request.OrderId.HasValue) await db.EnsureConfirmedAsync(request.OrderId.Value);
 
         var variant = await db.StockVariants
             .FirstOrDefaultAsync(v =>

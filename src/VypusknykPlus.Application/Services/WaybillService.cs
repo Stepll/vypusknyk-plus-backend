@@ -39,6 +39,7 @@ public partial class WaybillService(
         var order = await db.Orders.Include(o => o.DeliveryMethod).Include(o => o.Waybill)
             .FirstOrDefaultAsync(o => o.Id == orderId) ?? throw new KeyNotFoundException("Замовлення не знайдено");
 
+        await db.EnsureConfirmedAsync(orderId);
         if (order.DeliveryMethod.Slug != "nova-poshta") throw new ArgumentException("Це замовлення не для Нової Пошти");
         if (order.Waybill is not null) throw new ArgumentException($"Накладна вже створена: {order.Waybill.Number}");
         Validate(r);

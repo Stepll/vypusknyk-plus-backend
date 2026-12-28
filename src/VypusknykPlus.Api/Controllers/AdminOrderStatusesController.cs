@@ -56,9 +56,12 @@ public class AdminOrderStatusesController : ControllerBase
 
         status.Name = request.Name;
         status.Color = request.Color;
-        status.SortOrder = request.SortOrder;
-        status.IsFinal = request.IsFinal;
-        status.IsActive = request.IsActive;
+        if (!status.IsDraft) // of the draft status only the name and the color may change
+        {
+            status.SortOrder = request.SortOrder;
+            status.IsFinal = request.IsFinal;
+            status.IsActive = request.IsActive;
+        }
         status.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
@@ -70,6 +73,8 @@ public class AdminOrderStatusesController : ControllerBase
     {
         var status = await _db.OrderStatuses.FirstOrDefaultAsync(s => s.Id == id);
         if (status is null) return NotFound();
+
+        if (status.IsDraft) throw new ArgumentException("Статус чернеток потрібен для замовлень від AI-помічників, його не можна видалити");
 
         status.IsDeleted = true;
         status.UpdatedAt = DateTime.UtcNow;
@@ -85,5 +90,6 @@ public class AdminOrderStatusesController : ControllerBase
         SortOrder = s.SortOrder,
         IsFinal = s.IsFinal,
         IsActive = s.IsActive,
+        IsDraft = s.IsDraft,
     };
 }
