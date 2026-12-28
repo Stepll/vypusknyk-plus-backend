@@ -9,6 +9,7 @@ using Microsoft.OpenApi.Models;
 using Minio;
 using Serilog;
 using VypusknykPlus.Api.Hubs;
+using VypusknykPlus.Api.Mcp;
 using VypusknykPlus.Api.Middleware;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.Services;
@@ -134,6 +135,9 @@ builder.Services.AddSingleton<IBackgroundTaskRunner, BackgroundTaskRunner>();
 
 // --- SignalR ---
 builder.Services.AddSignalR();
+
+// --- Tools for AI assistants of buyers ---
+builder.Services.AddShopMcp();
 
 // --- CORS ---
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
@@ -280,6 +284,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
+app.MapMcp("/mcp").RequireRateLimiting(RateLimits.Assistant);
 
 app.Run();
 

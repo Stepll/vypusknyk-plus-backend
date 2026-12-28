@@ -15,7 +15,7 @@ namespace VypusknykPlus.Api.Infrastructure;
 /// </summary>
 public static class RateLimits
 {
-    public const string Login = "login", Mail = "mail", Order = "order", Promo = "promo", Lookup = "lookup";
+    public const string Login = "login", Mail = "mail", Order = "order", Promo = "promo", Lookup = "lookup", Assistant = "assistant";
 
     private static readonly IPNetwork[] PrivateNetworks =
     [
@@ -40,6 +40,8 @@ public static class RateLimits
             Add(o, Order, 30, TimeSpan.FromMinutes(10));
             Add(o, Promo, 20, TimeSpan.FromMinutes(10));
             Add(o, Lookup, 240, TimeSpan.FromMinutes(1));
+            // Everybody who uses the same assistant comes from the few addresses of its vendor
+            Add(o, Assistant, 600, TimeSpan.FromMinutes(1));
 
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.OnRejected = async (context, ct) =>
