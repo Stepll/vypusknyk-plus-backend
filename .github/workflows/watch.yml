@@ -16,9 +16,10 @@ jobs:
       - name: API, shop and admin panel answer
         run: |
           for url in \
+            https://api.vypusk.com.ua/healthz \
             https://75.119.152.4.sslip.io/healthz \
-            https://vypusknyk-plus-fronend.vercel.app/ \
-            https://vypusknyk-plus-admin-phi.vercel.app/
+            https://vypusk.com.ua/ \
+            https://admin.vypusk.com.ua/
           do
             curl -fsS -o /dev/null --max-time 20 --retry 4 --retry-delay 20 --retry-all-errors "$url" && echo "ok $url"
           done
