@@ -1819,7 +1819,10 @@ namespace VypusknykPlus.Application.Migrations
             modelBuilder.Entity("VypusknykPlus.Application.Entities.ProductCategory", b =>
                 {
                     b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<string>("Name")
                         .IsRequired()

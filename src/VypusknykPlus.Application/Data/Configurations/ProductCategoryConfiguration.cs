@@ -9,7 +9,7 @@ public class ProductCategoryConfiguration : IEntityTypeConfiguration<ProductCate
     public void Configure(EntityTypeBuilder<ProductCategory> builder)
     {
         builder.HasKey(c => c.Id);
-        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Id).ValueGeneratedOnAdd();
         builder.Property(c => c.Name).IsRequired().HasMaxLength(100);
 
         builder.HasMany(c => c.Subcategories)

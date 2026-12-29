@@ -66,7 +66,7 @@ src/
     │   ├── Admin.cs               # LastLoginAt?, RoleId? FK → Role
     │   ├── Role.cs                # Name, Color, Pages (text[]), IsSuperAdmin; soft delete
     │   ├── Product.cs             # CategoryId FK → ProductCategory, SubcategoryId? FK → ProductSubcategory
-    │   ├── ProductCategory.cs     # Id, Name, Order; seed: Стрічки(1)/Медалі(2)/Грамоти(3)/Аксесуари(4)
+    │   ├── ProductCategory.cs     # Id, Name, Order; seed: Стрічки(1)/Медалі(2)/Грамоти(3)/Аксесуари(4), решту додає MoreProductCategories
     │   ├── ProductSubcategory.cs  # Id, CategoryId, Name, Order; ValueGeneratedOnAdd()
     │   ├── ProductImage.cs
     │   ├── Order.cs
@@ -482,7 +482,8 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - **Global query filters** на Delivery і Supplier (як на всіх інших). При завантаженні через Include EF Core застосовує фільтр до JOIN — якщо є ризик null, завантажувати окремо з `IgnoreQueryFilters()`.
 - **EF Core JSONB**: `OwnsOne(e => e.Field, b => { b.ToJson(); })` — NamesData, RibbonCustomization
 - **Soft delete**: `IsDeleted = true`, ніколи не видаляти фізично
-- **ProductCategory seed** (ID 1–4 явні через `ValueGeneratedNever()`): ProductCategories — `ValueGeneratedNever()`. ProductSubcategories — `ValueGeneratedOnAdd()` (IDENTITY). Якщо поставити `ValueGeneratedNever()` на Subcategories — EF Core надсилатиме `Id=0` і кожен INSERT конфліктує по PK.
+- **ID категорій**: ProductCategories і ProductSubcategories — `ValueGeneratedOnAdd()` (IDENTITY). З `ValueGeneratedNever()` EF Core надсилає `Id=0`, і другий INSERT падає по PK. Підкатегорія «Інші стрічки» на проді має ID 0 з тих часів: порівнювати з `null`, а не перевіряти на «порожньо».
+- **Назви категорій** «Стрічки», «Медалі», «Грамоти», «Значки» не перейменовувати: від них залежать іменна ціна, малюнки товарів на сайті й набори характеристик.
 - **StockProduct seed** (ID 1–28 явні): після будь-якого re-seeding потрібна міграція `setval(pg_get_serial_sequence('"StockProducts"', 'Id'), MAX(Id), true)`
 - **CurrentStock**: `SUM(income qty) - SUM(outcome qty)` з StockTransactions. Поле `CurrentStock` на `StockVariant` — видалено.
 - **Delivery number**: `DEL-{year}-{COUNT+1:D4}`. Unique index на Number захищає від дублів.
