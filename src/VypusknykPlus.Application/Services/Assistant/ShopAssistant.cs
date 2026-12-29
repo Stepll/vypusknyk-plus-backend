@@ -137,13 +137,16 @@ public class ShopAssistant(
             return new { number, status = "Чекає підтвердження покупця", next = "Відкрийте посилання, яке дав помічник, перевірте замовлення й підтвердьте його. До цього ми його не виконуємо" };
 
         var paid = order.Payments.Sum(p => p.Amount);
+        var needed = order.OrderStatus.IsFinal ? 0 : Math.Max(0, OrderPayment.Required(order.PaymentMethod.Slug, order.Total) - paid);
         return new
         {
             number, status = order.OrderStatus.Name, placed_on = order.CreatedAt.ToString("yyyy-MM-dd"),
             total_uah = order.Total, paid_uah = paid, left_to_pay_uah = Math.Max(0, order.Total - paid), payment = order.PaymentMethod.Name,
-            needed_before_production_uah = Math.Max(0, OrderPayment.Required(order.PaymentMethod.Slug, order.Total) - paid),
+            needed_before_production_uah = needed,
             delivery = order.DeliveryMethod.Name, free_delivery = order.FreeDelivery,
             parcel_number = order.Waybill?.Number ?? order.TrackingNumber, parcel_status = order.Waybill?.Status, parcel_expected = order.Waybill?.EstimatedDelivery,
+            production_time = order.OrderStatus.IsFinal ? null : ProductionTime(await appSettings.GetPublicAsync()),
+            next = needed > 0 ? $"Виготовлення почнеться після оплати {needed:0.##} грн. Реквізити є на сторінці замовлення: за посиланням від помічника або в особистому кабінеті" : null,
         };
     }
 
@@ -162,6 +165,8 @@ public class ShopAssistant(
         var total = discount.FinalTotal;
         var named = lines.Any(OrderPricingService.HasNames);
         var methods = await db.PaymentMethods.Where(m => m.IsEnabled).OrderBy(m => m.Id).ToListAsync();
+        var emblems = (await db.RibbonEmblems.Where(e => e.IsActive).OrderBy(e => e.Id).Select(e => new { e.SortOrder, e.Slug }).ToListAsync())
+            .GroupBy(e => e.SortOrder).ToDictionary(g => g.Key, g => g.First().Slug);
         var (min, free) = (Number(settings, "min_order_amount", 0), Number(settings, "free_delivery_threshold", 0));
 
         return new
@@ -174,6 +179,7 @@ public class ShopAssistant(
                 {
                     main_text = r.MainText, color = r.Color, material = r.Material, print_type = r.PrintType,
                     text_color = r.TextColor, extra_text_color = r.ExtraTextColor, font = r.Font,
+                    emblem = emblems.GetValueOrDefault(r.EmblemKey), school = Text(r.School),
                 } : null,
             }),
             sum_uah = original,
@@ -182,7 +188,7 @@ public class ShopAssistant(
             below_minimum = total < min ? $"Мінімальна сума замовлення {min} грн" : null,
             delivery = free > 0 && total >= free ? "Доставка безкоштовна"
                 : "Доставку оплачує покупець за тарифом перевізника" + (free > 0 ? $". До безкоштовної доставки не вистачає {free - total:0.##} грн" : ""),
-            production_days = CustomerNotifier.ProductionDays(settings),
+            production_time = ProductionTime(settings),
             payment_options = methods.Where(m => !named || m.Slug != PaymentMethod.CashOnDelivery)
                 .Select(m => new { payment = m.Slug, name = m.Name, pay_before_production_uah = OrderPayment.Required(m.Slug, total) }),
             notes = notes.Count > 0 ? notes : null,
@@ -225,7 +231,7 @@ public class ShopAssistant(
             check_and_confirm_url = $"{Shop}/draft/{order.DraftToken}",
             order_number = order.OrderNumber, total_uah = order.Total, free_delivery = order.FreeDelivery,
             pay_before_production_uah = order.RequiredPrepayment, payment = order.PaymentName,
-            next = "Дайте покупцю посилання. На сторінці він перевірить імена й адресу, за потреби виправить і натисне «Підтвердити», після цього побачить реквізити для оплати. Посилання відкриває замовлення без пароля, тому пересилати його стороннім не варто",
+            next = "Дайте покупцю посилання. На сторінці він перевірить замовлення й натисне «Підтвердити», після цього побачить реквізити для оплати. Там можна змінити імена, школу, кількість, доставку, оплату й напис (один на всю позицію), але не можна додати позицію чи змінити колір, матеріал, шрифт або емблему. Посилання відкриває замовлення без пароля, тому пересилати його стороннім не варто",
             notes = notes.Count > 0 ? notes : null,
         };
     }
@@ -332,8 +338,12 @@ public class ShopAssistant(
     private static object Terms(Dictionary<string, string> settings) => new
     {
         min_order_uah = Number(settings, "min_order_amount", 0), free_delivery_from_uah = Number(settings, "free_delivery_threshold", 0),
-        production_days = CustomerNotifier.ProductionDays(settings), phone = settings.GetValueOrDefault("contact_phone"), working_hours = settings.GetValueOrDefault("working_hours"),
+        production_time = ProductionTime(settings), phone = settings.GetValueOrDefault("contact_phone"), working_hours = settings.GetValueOrDefault("working_hours"),
     };
+
+    /// <summary>A bare number was read as calendar days, which promises the order too early.</summary>
+    private static string ProductionTime(Dictionary<string, string> settings) =>
+        $"{CustomerNotifier.ProductionDays(settings)} робочих днів після підтвердження й оплати, далі доставка";
 
     private static object Problems(NameCheck check) =>
         check.Problems.Select(p => new { class_name = p.ClassName, name = p.Name, problem = p.Problem, suggestion = p.Suggestion });

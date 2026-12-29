@@ -75,6 +75,9 @@ public class ShopAssistantTests : IDisposable
     {
         List<AssistantItem> items = [Ribbon(null, 3, "Коваль Олена", " Бондар  Іван "), new() { ProductId = 1, Quantity = 5 }];
         var quote = await Read(_sut.QuoteAsync(items));
+        var design = quote.GetProperty("items")[0].GetProperty("design");
+        Assert.Equal("bell", design.GetProperty("emblem").GetString());
+        Assert.Equal("Ліцей 42", design.GetProperty("school").GetString());
         Assert.Equal(["prepay-50"], quote.GetProperty("payment_options").EnumerateArray().Select(p => p.GetProperty("payment").GetString()));
 
         var draft = await Draft(items);
@@ -140,6 +143,8 @@ public class ShopAssistantTests : IDisposable
         await _db.SaveChangesAsync();
         var answer = (await Read(_sut.OrderStatusAsync(order.OrderNumber, Phone))).ToString();
         Assert.Contains("Прийнято", answer);
+        Assert.Contains("7 робочих днів", answer);
+        Assert.Contains("після оплати", answer);
         foreach (var personal in new[] { "Коваль", "Київ", "501112233" }) Assert.DoesNotContain(personal, answer);
 
         var wrongPhone = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync(order.OrderNumber, "+380509999999"));
