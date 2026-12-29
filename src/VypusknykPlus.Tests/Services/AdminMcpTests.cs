@@ -117,8 +117,9 @@ public class AdminMcpTests : IDisposable
         Assert.Equal("change_order_status names_for_print order_details orders", Tools("orders"));
         Assert.Equal("names_for_print order_details orders stock", Tools("warehouse"));
         Assert.Equal("stock", Tools("deliveries"));
+        Assert.Equal("preview_products product_fields products save_products", Tools("products"));
         Assert.Equal("", Tools("users", "settings.app"));
-        Assert.Equal(5, McpSetup.AdminToolsFor(new(0, true, [])).Count());
+        Assert.Equal(9, McpSetup.AdminToolsFor(new(0, true, [])).Count());
         Assert.Empty(McpSetup.AdminToolsFor(null));
     }
 

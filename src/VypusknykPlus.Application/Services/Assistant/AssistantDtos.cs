@@ -95,3 +95,61 @@ public class AssistantDelivery
     [JsonPropertyName("postal_code")]
     public string? PostalCode { get; set; }
 }
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public class AssistantProduct
+{
+    [Description("Номер товару з products, щоб змінити його. Без номера товар шукається за назвою, а якщо такої назви немає, буде новий")]
+    public long? Id { get; set; }
+
+    [Description("Назва, до 200 символів. Для нового товару обов'язкова")]
+    public string? Name { get; set; }
+
+    [Description("Ціна за штуку в гривнях. Для нового товару обов'язкова")]
+    [JsonPropertyName("price_uah")]
+    public decimal? PriceUah { get; set; }
+
+    [Description("Мінімальна кількість у замовленні. Для нового товару без цього поля буде 1")]
+    [JsonPropertyName("min_quantity")]
+    public int? MinQuantity { get; set; }
+
+    [Description("Назва категорії з product_fields. Для нового товару обов'язкова")]
+    public string? Category { get; set; }
+
+    [Description("Назва підкатегорії з product_fields")]
+    public string? Subcategory { get; set; }
+
+    [Description("Опис для покупця, до 2000 символів, лише з відомих фактів")]
+    public string? Description { get; set; }
+
+    [Description("Колір, за яким товар шукають у фільтрі сайту. Лише з переліку в product_fields")]
+    [JsonPropertyName("filter_color")]
+    public string? FilterColor { get; set; }
+
+    [Description("Слова для пошуку. Замінюють усі попередні")]
+    public List<string>? Tags { get; set; }
+
+    [Description("Позначка «Популярний»")]
+    public bool? Popular { get; set; }
+
+    [Description("Позначка «Новинка»")]
+    [JsonPropertyName("is_new")]
+    public bool? IsNew { get; set; }
+
+    [Description("Характеристики. Назви беріть з product_fields. Решта збережених характеристик товару не змінюється")]
+    public List<AssistantCharacteristic>? Characteristics { get; set; }
+
+    [Description("Прямі посилання на фото JPG, PNG або WebP. Вони додаються до наявних, повторно те саме не додається")]
+    [JsonPropertyName("photo_links")]
+    public List<string>? PhotoLinks { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public class AssistantCharacteristic
+{
+    [Description("Назва, наприклад «Матеріал»")]
+    public string? Name { get; set; }
+
+    [Description("Значення, наприклад «Атлас»")]
+    public string? Value { get; set; }
+}

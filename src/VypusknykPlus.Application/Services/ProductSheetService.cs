@@ -85,7 +85,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
             var attributes = new List<(int Column, string Name)>();
             foreach (var (key, column) in table.Columns)
             {
-                if (key == Key(Id) || key == Key(Photos) || Ignored.Contains(key) || Fields.Any(f => Key(f.Name) == key)) continue;
+                if (IsColumn(key)) continue;
                 if (known.TryGetValue(key, out var name)) attributes.Add((column, name));
                 else if (table.Rows.Any(r => r[column] != ""))
                 {
@@ -106,7 +106,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
                 var product = Find(Cell(Id), Cell("Назва"), byId, byName, row.Errors);
                 var found = row.Errors.Count == 0;
                 var old = product is null ? new SaveProductRequest { Attributes = [] } : ToRequest(product);
-                var next = product is null ? new SaveProductRequest { Attributes = [], CategoryId = CategoryOfSheet(table.Sheet, categories) } : ToRequest(product);
+                var next = product is null ? new SaveProductRequest { Attributes = [], CategoryId = CategoryOfSheet(table.Sheet, categories), IsDeleted = request.HideNew } : ToRequest(product);
 
                 var wrong = new HashSet<string>();
                 foreach (var field in Fields)
@@ -143,7 +143,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
                 row.Changes = Changes(old, next, categories);
 
                 var identity = product is null ? "name " + Key(row.Name) : $"id {product.Id}";
-                if (found && !taken.TryAdd(identity, $"рядку {row.Row} аркуша «{row.Sheet}»")) row.Errors.Add($"Цей товар уже є в {taken[identity]}");
+                if (found && !taken.TryAdd(identity, row.Sheet == "" ? "цьому списку вище" : $"рядку {row.Row} аркуша «{row.Sheet}»")) row.Errors.Add($"Цей товар уже є в {taken[identity]}");
 
                 row.Status = row.Errors.Count > 0 ? ProductImportRow.Error
                     : product is null ? ProductImportRow.New
@@ -171,6 +171,14 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
         }
         await db.SaveChangesAsync(); // all or nothing
         foreach (var (row, product) in added) row.ProductId = product.Id;
+    }
+
+    /// <summary>The name belongs to a column of the table, so a characteristic can't be called like that</summary>
+    public static bool IsColumn(string name)
+    {
+        var key = Key(name);
+        key = OtherNames.GetValueOrDefault(key, key);
+        return key == Key(Id) || key == Key(Photos) || Ignored.Contains(key) || Fields.Any(f => Key(f.Name) == key);
     }
 
     private static Table? ReadTable(ProductImportSheet sheet)
@@ -332,7 +340,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
     private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>For comparing names that people type: letter case, spaces and the kind of quotes do not matter</summary>
-    private static string Key(string? text) =>
+    internal static string Key(string? text) =>
         Apostrophes().Replace(Quotes().Replace(OneLine(text ?? ""), "\""), "'").TrimEnd('*', ':', ' ').ToLowerInvariant();
 
     [GeneratedRegex("[«»“”„‟]")]

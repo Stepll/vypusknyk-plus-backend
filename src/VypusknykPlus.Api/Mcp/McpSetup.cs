@@ -18,6 +18,7 @@ public static class McpSetup
     {
         services.AddScoped<ShopAssistant>();
         services.AddScoped<AdminAssistant>();
+        services.AddScoped<ProductAssistant>();
 
         // The library's own log is off in appsettings.json: it calls a mistyped tool name an error, and the monitor counts errors.
         // Real failures are logged below

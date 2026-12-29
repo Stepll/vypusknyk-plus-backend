@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace VypusknykPlus.Application.DTOs.Admin;
 
@@ -10,6 +11,9 @@ public class ProductImportRequest
     public List<ProductImportSheet> Sheets { get; set; } = [];
     /// <summary>Columns with an unknown name become characteristics. Otherwise they are skipped</summary>
     public bool AddUnknown { get; set; }
+    /// <summary>New products are saved hidden. For the AI assistant: a person opens them to buyers</summary>
+    [JsonIgnore]
+    public bool HideNew { get; set; }
 }
 
 public record ProductImportChange(string Field, string Old, string New);
