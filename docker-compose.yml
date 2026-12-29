@@ -68,6 +68,11 @@ services:
       Minio__PublicEndpoint: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
       Cors__AllowedOrigins__0: ${FRONTEND_URL:-http://localhost:5173}
       Cors__AllowedOrigins__1: ${ADMIN_URL:-http://localhost:5174}
+      # Both the domain and the old Vercel addresses: pages stay open during the move
+      Cors__AllowedOrigins__2: https://vypusk.com.ua
+      Cors__AllowedOrigins__3: https://admin.vypusk.com.ua
+      Cors__AllowedOrigins__4: https://vypusknyk-plus-fronend.vercel.app
+      Cors__AllowedOrigins__5: https://vypusknyk-plus-admin-phi.vercel.app
       Admin__Email: ${ADMIN_EMAIL:-}
       Admin__Password: ${ADMIN_PASSWORD:-}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-938316369992-f5p5bbhmtjon3iu9lck6r271qahpm8p5.apps.googleusercontent.com}  # public, the shop page has it too
