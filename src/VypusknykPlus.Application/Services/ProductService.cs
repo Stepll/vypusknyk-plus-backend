@@ -22,16 +22,20 @@ public class ProductService : IProductService
 
     public async Task<PagedResponse<ProductResponse>> GetAllAsync(ProductQueryParams query)
     {
-        var q = _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Subcategory)
-            .AsQueryable();
+        var q = WithCategories();
 
-        // Filter by category
-        if (long.TryParse(query.Category, out var categoryId))
+        var categories = Ids(query.Category);
+        var subcategories = Ids(query.Subcategory);
+        if (categories.Count + subcategories.Count > 0)
         {
-            q = q.Where(p => p.CategoryId == categoryId);
+            var narrowed = await _db.ProductSubcategories.Where(s => subcategories.Contains(s.Id)).Select(s => s.CategoryId).Distinct().ToListAsync();
+            q = q.Where(p => (categories.Contains(p.CategoryId) && !narrowed.Contains(p.CategoryId))
+                || (p.SubcategoryId != null && subcategories.Contains(p.SubcategoryId.Value)));
         }
+
+        var colors = Parts(query.Color);
+        if (colors.Length > 0) q = q.Where(p => p.Color != null && colors.Contains(p.Color));
+        if (query.IsNew) q = q.Where(p => p.IsNew);
 
         // Search by name and description
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -40,8 +44,6 @@ public class ProductService : IProductService
             q = q.Where(p => p.Name.ToLower().Contains(search) ||
                              p.Description.ToLower().Contains(search));
         }
-
-        var total = await q.CountAsync();
 
         // Sort
         var sorted = query.Sort?.ToLower() switch
@@ -53,6 +55,14 @@ public class ProductService : IProductService
         };
         q = sorted.ThenBy(p => p.Id); // equal prices must not change places between pages
 
+        if (query.OnePerCategory)
+        {
+            var first = (await q.Select(p => new { p.Id, p.CategoryId }).ToListAsync()).DistinctBy(p => p.CategoryId).Select(p => p.Id).ToList();
+            q = q.Where(p => first.Contains(p.Id));
+        }
+
+        var total = await q.CountAsync();
+
         // Pagination
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
@@ -63,8 +73,8 @@ public class ProductService : IProductService
             .Take(pageSize)
             .ToListAsync();
 
-        _logger.LogInformation("Products query: category={Category}, search={Search}, sort={Sort}, page={Page}, total={Total}",
-            query.Category, query.Search, query.Sort, page, total);
+        _logger.LogInformation("Products query: category={Category}, subcategory={Subcategory}, color={Color}, search={Search}, sort={Sort}, page={Page}, total={Total}",
+            query.Category, query.Subcategory, query.Color, query.Search, query.Sort, page, total);
 
         return new PagedResponse<ProductResponse>
         {
@@ -77,16 +87,39 @@ public class ProductService : IProductService
 
     public async Task<ProductResponse?> GetByIdAsync(long id)
     {
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .Include(p => p.Subcategory)
-            .FirstOrDefaultAsync(p => p.Id == id);
-
+        var product = await WithCategories().Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
         if (product is null)
             return null;
 
-        return MapToResponse(product);
+        var response = MapToResponse(product);
+        response.Images = [.. product.Images.OrderByDescending(i => i.ImageKey == product.ImageKey).ThenBy(i => i.CreatedAt).ThenBy(i => i.Id)
+            .Select(i => _imageService.GetPublicUrl(i.ImageKey)).OfType<string>()];
+        return response;
     }
+
+    public Task<List<ProductFacet>> GetFacetsAsync() =>
+        _db.Products.GroupBy(p => new { p.CategoryId, p.SubcategoryId, p.Color, p.IsNew })
+            .Select(g => new ProductFacet(g.Key.CategoryId, g.Key.SubcategoryId, g.Key.Color, g.Key.IsNew, g.Count())).ToListAsync();
+
+    public async Task<List<ProductResponse>> GetRelatedAsync(long id)
+    {
+        var product = await _db.Products.Where(p => p.Id == id).Select(p => new { p.CategoryId, p.SubcategoryId }).FirstOrDefaultAsync();
+        if (product is null) return [];
+
+        // Products are added in groups, so the nearest ids are the same thing in another colour
+        var related = await WithCategories().Where(p => p.CategoryId == product.CategoryId && p.Id != id)
+            .OrderBy(p => p.SubcategoryId == product.SubcategoryId ? 0 : 1).ThenBy(p => Math.Abs(p.Id - id)).ThenBy(p => p.Id)
+            .Take(4).ToListAsync();
+        return [.. related.Select(MapToResponse)];
+    }
+
+    private IQueryable<Product> WithCategories() => _db.Products.AsNoTracking().Include(p => p.Category).Include(p => p.Subcategory);
+
+    private static string[] Parts(string? list) =>
+        (list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static List<long> Ids(string? list) =>
+        [.. Parts(list).Select(part => long.TryParse(part, out var id) ? id : (long?)null).OfType<long>()];
 
     private ProductResponse MapToResponse(Product p) => new()
     {
@@ -104,6 +137,7 @@ public class ProductService : IProductService
         Description = p.Description,
         Tags = p.Tags,
         Attributes = p.Attributes,
-        ImageUrl = _imageService.GetPublicUrl(p.ImageKey)
+        ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
+        TakesNames = RibbonPrices.TakesNames(p.Category.Name, p.Name, p.Attributes)
     };
 }

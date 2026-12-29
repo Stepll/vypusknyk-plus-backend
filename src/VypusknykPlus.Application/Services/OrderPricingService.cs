@@ -43,7 +43,7 @@ public class OrderPricingService(AppDbContext db) : IOrderPricingService
     {
         var (basePrice, tiers, error) = item switch
         {
-            { ProductId: not null } => await ProductPriceAsync(item.ProductId.Value, ribbons),
+            { ProductId: not null } => await ProductPriceAsync(item.ProductId.Value, CountNames(item.NamesData) > 0, ribbons),
             { RibbonCustomization: not null } => await RibbonPriceAsync(item.RibbonCustomization, item.NamesData, ribbons),
             { BadgeCustomization: not null } => NoTiers(await BadgePriceAsync(item.BadgeCustomization)),
             { CertificateCustomization: not null } => NoTiers(await CertificatePriceAsync(item.CertificateCustomization)),
@@ -61,12 +61,15 @@ public class OrderPricingService(AppDbContext db) : IOrderPricingService
 
     private static (decimal, List<PriceTier>?, string?) NoTiers((decimal Price, string? Error) p) => (p.Price, null, p.Error);
 
-    private async Task<(decimal, List<PriceTier>?, string?)> ProductPriceAsync(long productId, RibbonPrices ribbons)
+    private async Task<(decimal, List<PriceTier>?, string?)> ProductPriceAsync(long productId, bool named, RibbonPrices ribbons)
     {
         var product = await db.Products.Where(p => p.Id == productId)
-            .Select(p => new { p.Name, p.Price, Category = p.Category.Name }).FirstOrDefaultAsync();
+            .Select(p => new { p.Name, p.Price, Category = p.Category.Name, p.Attributes }).FirstOrDefaultAsync();
         if (product is null) return (0, null, "товар більше недоступний");
-        return (product.Price, product.Category == "Стрічки" ? ribbons.Ready(product.Name, product.Price) : null, null);
+        if (RibbonPrices.TakesNames(product.Category, product.Name, product.Attributes)) return (product.Price, ribbons.Ready(product.Name, product.Price), null);
+        return named && product.Category == RibbonPrices.RibbonCategory
+            ? (0, null, "на цій стрічці імена не друкуємо, приберіть їх")
+            : (product.Price, null, null);
     }
 
     private async Task<(decimal, List<PriceTier>?, string?)> RibbonPriceAsync(RibbonCustomization r, NamesData? names, RibbonPrices ribbons)

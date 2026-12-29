@@ -61,6 +61,33 @@ public class OrderPricingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Стрічка біла", 60, 1, 60, 100, 20, 60, 80)]
+    [InlineData("Стрічка біла", 85, 1, 85, 100, 20, 85, 85)]
+    [InlineData("Стрічка біла", 100, 1, 100, 100, 20, 80, 80)]
+    [InlineData("Стрічка біла", 160, 1, 160, 160, 1, 160, 160)]
+    [InlineData("Стрічка біла САТИНОВА", 145, 1, 145, 175, 10, 145, 145)]
+    [InlineData("Стрічка біла сатинова", 175, 1, 175, 175, 10, 125, 125)]
+    [InlineData("Стрічка біла сатинова", 195, 1, 195, 195, 1, 195, 195)]
+    public void ReadyRibbon_IsNeverCheaperThanItsPrice(string name, int price, int from, int plain, int named, int lastFrom, int lastPlain, int lastNamed)
+    {
+        var tiers = new RibbonPrices(new Dictionary<string, string>()).Ready(name, price);
+        Assert.Equal((new PriceTier(from, plain, named), new PriceTier(lastFrom, lastPlain, lastNamed)), (tiers[0], tiers[^1]));
+    }
+
+    [Fact]
+    public async Task BlankRibbon_HasOnePrice_AndTakesNoNames()
+    {
+        _db.Products.AddRange(
+            new Product { Id = 3, Name = "Атласна стрічка без напису в рулоні", Price = 1000, CategoryId = 1 },
+            new Product { Id = 4, Name = "Ткана стрічка на метраж", Price = 10, CategoryId = 1, Attributes = [new("Вид виробу", "Стрічка без напису")] });
+        await _db.SaveChangesAsync();
+        var roll = await Price(new() { ProductId = 3, Qty = 2 });
+        Assert.Equal((2000, null), (roll.LineTotal, roll.Tiers));
+        Assert.Equal(300, (await Price(new() { ProductId = 4, Qty = 30 })).LineTotal);
+        Assert.Contains("імена не друкуємо", (await Price(new() { ProductId = 4, Qty = 30, NamesData = Names("11-А", "Оля") })).Error);
+    }
+
+    [Theory]
     [InlineData("atlas", 0, 19, 60 * 19)]
     [InlineData("atlas", 19, 19, 100 * 19)]
     [InlineData("atlas", 20, 20, 80 * 20)]

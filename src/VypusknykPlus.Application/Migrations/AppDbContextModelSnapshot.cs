@@ -1538,7 +1538,8 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("character varying(200)")
+                        .UseCollation("uk-x-icu");
 
                     b.Property<bool>("Popular")
                         .HasColumnType("boolean");

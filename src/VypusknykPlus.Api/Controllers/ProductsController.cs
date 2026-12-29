@@ -22,6 +22,12 @@ public class ProductsController(IProductService productService, IAppSettingsServ
         return Ok(response);
     }
 
+    [HttpGet("facets")]
+    public async Task<ActionResult<List<ProductFacet>>> GetFacets() => Ok(await productService.GetFacetsAsync());
+
+    [HttpGet("{id:long}/related")]
+    public async Task<ActionResult<List<ProductResponse>>> GetRelated(long id) => Ok(await productService.GetRelatedAsync(id));
+
     [HttpGet("{id:long}")]
     public async Task<ActionResult<ProductResponse>> GetById(long id)
     {

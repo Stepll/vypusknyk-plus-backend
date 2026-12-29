@@ -1,4 +1,5 @@
 using System.Globalization;
+using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.Services;
 
@@ -32,9 +33,27 @@ public class RibbonPrices(IReadOnlyDictionary<string, string> settings)
             ? Tiers(Get("price_satin"), true, modifiers, (int)Get("price_satin_bulk_from"), Get("price_satin_bulk"))
             : Tiers(Get(raised ? "price_ribbon_3d" : "price_ribbon") + (extraText ? Get("price_ribbon_extra_text") : 0), false, modifiers);
 
-    /// <summary>A ready ribbon from the catalogue: its own price without a name, the common one with a name.</summary>
-    public List<PriceTier> Ready(string name, decimal price) =>
-        Tiers(price, name.Contains("сатин", StringComparison.OrdinalIgnoreCase), 0);
+    /// <summary>
+    /// A ready ribbon from the catalogue: its own price without a name, the common one with a name, but never less than its own.
+    /// A ribbon that costs exactly as a common one with a name is that ribbon, so the whole price list is for it.
+    /// </summary>
+    public List<PriceTier> Ready(string name, decimal price)
+    {
+        var satin = name.Contains("сатин", StringComparison.OrdinalIgnoreCase);
+        var tiers = Tiers(price, satin, 0);
+        return price == Get(satin ? "price_satin_named" : "price_ribbon_named")
+            ? tiers
+            : [.. tiers.Select(t => new PriceTier(t.From, price, Math.Max(price, t.Named))).DistinctBy(t => t.Named)];
+    }
+
+    /// <summary>Names are printed only on ribbons, and not on those sold blank, in rolls or by the metre.</summary>
+    public static bool TakesNames(string category, string name, IEnumerable<ProductAttribute> attributes) =>
+        category == RibbonCategory
+        && !name.Contains(Blank, StringComparison.OrdinalIgnoreCase)
+        && !attributes.Any(a => a.Name == "Вид виробу" && a.Value.Contains(Blank, StringComparison.OrdinalIgnoreCase));
+
+    public const string RibbonCategory = "Стрічки";
+    private const string Blank = "без напису";
 
     private List<PriceTier> Tiers(decimal plain, bool satin, decimal modifiers, int plainFrom = 1, decimal? plainBulk = null)
     {

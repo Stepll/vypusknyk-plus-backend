@@ -180,6 +180,18 @@ public class ShopAssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task Catalog_LongList_IsShortened()
+    {
+        _db.Products.AddRange(Enumerable.Range(100, 60).Select(id => new Product { Id = id, Name = $"Рулон {id} без напису", Description = "Опис", Price = 1, Category = _db.ProductCategories.First() }));
+        await _db.SaveChangesAsync();
+        var found = await Read(_sut.CatalogAsync("рулон", null));
+        Assert.Equal((60, 50), (found.GetProperty("found").GetInt32(), found.GetProperty("products").GetArrayLength()));
+        Assert.Contains("Показано 50", found.GetProperty("more").GetString());
+        Assert.Equal(JsonValueKind.Null, found.GetProperty("products")[0].GetProperty("description").ValueKind);
+        Assert.Equal("Опис", (await Read(_sut.CatalogAsync("рулон 101", null))).GetProperty("products")[0].GetProperty("description").GetString());
+    }
+
+    [Fact]
     public async Task DeliveryPoint_TakesTheFirstCity_AndNamesTheOthers()
     {
         var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
