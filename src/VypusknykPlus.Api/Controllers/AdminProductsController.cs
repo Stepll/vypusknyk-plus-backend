@@ -14,8 +14,11 @@ namespace VypusknykPlus.Api.Controllers;
 public class AdminProductsController : ControllerBase
 {
     private readonly IAdminService _admin;
+    private readonly IProductSheetService _sheets;
+    private readonly IRemoteImages _remoteImages;
 
-    public AdminProductsController(IAdminService admin) => _admin = admin;
+    public AdminProductsController(IAdminService admin, IProductSheetService sheets, IRemoteImages remoteImages) =>
+        (_admin, _sheets, _remoteImages) = (admin, sheets, remoteImages);
 
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminProductResponse>>> GetAll(
@@ -37,6 +40,17 @@ public class AdminProductsController : ControllerBase
     [HttpGet("attribute-sets")]
     public async Task<ActionResult<List<ProductAttributeSetResponse>>> GetAttributeSets() =>
         Ok(await _admin.GetProductAttributeSetsAsync());
+
+    /// <summary>An Excel file with all products, or only with the headers</summary>
+    [HttpGet("excel")]
+    public async Task<FileContentResult> GetExcel([FromQuery] bool empty = false) =>
+        File(await _sheets.ExportAsync(!empty), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+    /// <summary>What the table would change. With save=true it also saves the rows without errors</summary>
+    [HttpPost("import")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<ActionResult<ProductImportResponse>> Import([FromBody] ProductImportRequest request, [FromQuery] bool save = false) =>
+        Ok(await _sheets.ImportAsync(request, save));
 
     [HttpPost]
     public async Task<ActionResult<AdminProductDetailResponse>> Create([FromBody] SaveProductRequest request)
@@ -62,7 +76,7 @@ public class AdminProductsController : ControllerBase
     [HttpPost("{id:long}/images")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(10 * 1024 * 1024)]
-    public async Task<ActionResult<AdminProductDetailResponse>> UploadImage(long id, IFormFile image)
+    public async Task<ActionResult<AdminProductDetailResponse>> UploadImage(long id, IFormFile image, [FromForm] string? source = null)
     {
         if (image is null || image.Length == 0)
             return BadRequest(new { message = "No image file provided." });
@@ -72,8 +86,16 @@ public class AdminProductsController : ControllerBase
         if (type is null)
             return BadRequest(new { message = "Файл не є зображенням JPG, PNG або WebP" });
 
-        var result = await _admin.UploadProductImageAsync(id, stream, type);
+        var result = await _admin.UploadProductImageAsync(id, stream, type, source);
         return Ok(result);
+    }
+
+    [HttpPost("{id:long}/images/by-link")]
+    public async Task<ActionResult<AdminProductDetailResponse>> AddImageByLink(long id, [FromBody] ProductImageLinkRequest request)
+    {
+        var (content, type) = await _remoteImages.DownloadAsync(request.Url, HttpContext.RequestAborted);
+        await using (content)
+            return Ok(await _admin.UploadProductImageAsync(id, content, type, request.Url!.Trim()));
     }
 
     [HttpDelete("{id:long}/images/{imageId:long}")]

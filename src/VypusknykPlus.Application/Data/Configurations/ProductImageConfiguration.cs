@@ -11,6 +11,7 @@ public class ProductImageConfiguration : IEntityTypeConfiguration<ProductImage>
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).ValueGeneratedOnAdd();
         builder.Property(p => p.ImageKey).IsRequired().HasMaxLength(500);
+        builder.Property(p => p.Source).HasMaxLength(1000);
         builder.HasIndex(p => p.ProductId);
         builder.HasOne(p => p.Product)
                .WithMany(p => p.Images)

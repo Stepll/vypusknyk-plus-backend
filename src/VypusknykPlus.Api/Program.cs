@@ -52,6 +52,12 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
 // No request logging: the check URL contains the buyer's Google token
 builder.Services.AddHttpClient<IGoogleAccounts, GoogleAccounts>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
+builder.Services.AddHttpClient<IRemoteImages, RemoteImages>(c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(30);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; ImageImport/1.0)");
+    c.DefaultRequestHeaders.Accept.ParseAdd("image/jpeg, image/png, image/webp, */*;q=0.1");
+}).ConfigurePrimaryHttpMessageHandler(RemoteImages.CreateHandler).RemoveAllLoggers();
 builder.Services.AddSingleton<AttemptLimiter>();
 builder.Services.AddSingleton<AdminSecrets>();
 builder.Services.AddRateLimits();
@@ -113,6 +119,7 @@ builder.Services.AddScoped<IBadgeDesignService, BadgeDesignService>();
 builder.Services.AddScoped<ICertificateDesignService, CertificateDesignService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IProductSheetService, ProductSheetService>();
 builder.Services.AddScoped<IAdminAuthService, AdminAuthService>();
 builder.Services.AddScoped<IAdminMcpTokenService, AdminMcpTokenService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();

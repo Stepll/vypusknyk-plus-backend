@@ -265,23 +265,9 @@ public class AdminService : IAdminService
 
     public async Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request)
     {
-        var product = new Product
-        {
-            Name = request.Name,
-            Description = request.Description,
-            Price = request.Price,
-            MinOrder = request.MinOrder,
-            CategoryId = request.CategoryId,
-            SubcategoryId = request.SubcategoryId,
-            Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color,
-            Tags = request.Tags,
-            Attributes = ProductAttribute.Clean(request.Attributes ?? []),
-            Popular = request.Popular,
-            IsNew = request.IsNew,
-            IsDeleted = false,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow,
-        };
+        await CheckCategoryAsync(request);
+        var product = new Product { CreatedAt = DateTime.UtcNow };
+        Apply(product, request);
 
         _db.Products.Add(product);
         await _db.SaveChangesAsync();
@@ -302,6 +288,27 @@ public class AdminService : IAdminService
             .FirstOrDefaultAsync(p => p.Id == id)
             ?? throw new KeyNotFoundException($"Продукт {id} не знайдено");
 
+        await CheckCategoryAsync(request);
+        Apply(product, request);
+        await _db.SaveChangesAsync();
+
+        await _db.Entry(product).Reference(p => p.Category).LoadAsync();
+        if (product.SubcategoryId.HasValue)
+            await _db.Entry(product).Reference(p => p.Subcategory).LoadAsync();
+
+        return MapProductDetail(product);
+    }
+
+    private async Task CheckCategoryAsync(SaveProductRequest request)
+    {
+        if (!await _db.ProductCategories.AnyAsync(c => c.Id == request.CategoryId))
+            throw new ArgumentException("Такої категорії немає");
+        if (request.SubcategoryId is { } id && !await _db.ProductSubcategories.AnyAsync(s => s.Id == id && s.CategoryId == request.CategoryId))
+            throw new ArgumentException("Такої підкатегорії в цій категорії немає");
+    }
+
+    internal static void Apply(Product product, SaveProductRequest request)
+    {
         product.Name = request.Name;
         product.Description = request.Description;
         product.Price = request.Price;
@@ -315,14 +322,6 @@ public class AdminService : IAdminService
         product.IsNew = request.IsNew;
         product.IsDeleted = request.IsDeleted;
         product.UpdatedAt = DateTime.UtcNow;
-
-        await _db.SaveChangesAsync();
-
-        await _db.Entry(product).Reference(p => p.Category).LoadAsync();
-        if (product.SubcategoryId.HasValue)
-            await _db.Entry(product).Reference(p => p.Subcategory).LoadAsync();
-
-        return MapProductDetail(product);
     }
 
     public async Task DeleteProductAsync(long id)
@@ -335,13 +334,17 @@ public class AdminService : IAdminService
         await _db.SaveChangesAsync();
     }
 
-    public async Task<AdminProductDetailResponse> UploadProductImageAsync(long productId, Stream stream, string contentType)
+    public async Task<AdminProductDetailResponse> UploadProductImageAsync(long productId, Stream stream, string contentType, string? source = null)
     {
         var product = await _db.Products
             .IgnoreQueryFilters()
             .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == productId)
             ?? throw new KeyNotFoundException($"Продукт {productId} не знайдено");
+
+        // The same table loaded twice must not add its photos again
+        if (source is not null && product.Images.Any(i => source.Equals(i.Source, StringComparison.OrdinalIgnoreCase)))
+            return await LoadProductDetailAsync(productId);
 
         var extension = contentType switch
         {
@@ -358,6 +361,7 @@ public class AdminService : IAdminService
         {
             ProductId = productId,
             ImageKey = objectKey,
+            Source = source is { Length: > 1000 } ? null : source,
             IsPreview = isFirst,
             CreatedAt = DateTime.UtcNow,
         };
@@ -435,6 +439,8 @@ public class AdminService : IAdminService
     {
         var p = await _db.Products
             .IgnoreQueryFilters()
+            .Include(p => p.Category)
+            .Include(p => p.Subcategory)
             .Include(p => p.Images.OrderBy(i => i.CreatedAt))
             .FirstAsync(p => p.Id == productId);
         return MapProductDetail(p);

@@ -44,17 +44,18 @@ public class ProductService : IProductService
         var total = await q.CountAsync();
 
         // Sort
-        q = query.Sort?.ToLower() switch
+        var sorted = query.Sort?.ToLower() switch
         {
             "price-asc" => q.OrderBy(p => p.Price),
             "price-desc" => q.OrderByDescending(p => p.Price),
             "name-asc" => q.OrderBy(p => p.Name),
             _ => q.OrderByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
         };
+        q = sorted.ThenBy(p => p.Id); // equal prices must not change places between pages
 
         // Pagination
         var page = Math.Max(1, query.Page);
-        var pageSize = Math.Clamp(query.PageSize, 1, 50);
+        var pageSize = Math.Clamp(query.PageSize, 1, 200);
 
         // Materialize first, then project — EF Core cannot translate instance method calls to SQL
         var products = await q
