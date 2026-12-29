@@ -1,3 +1,5 @@
+using VypusknykPlus.Application.Entities;
+
 namespace VypusknykPlus.Application.DTOs.Admin;
 
 public class SaveProductRequest
@@ -10,6 +12,8 @@ public class SaveProductRequest
     public long? SubcategoryId { get; set; }
     public string? Color { get; set; }
     public string[] Tags { get; set; } = [];
+    /// <summary>null leaves the saved characteristics as they are</summary>
+    public List<ProductAttribute>? Attributes { get; set; }
     public bool Popular { get; set; }
     public bool IsNew { get; set; }
     public bool IsDeleted { get; set; }

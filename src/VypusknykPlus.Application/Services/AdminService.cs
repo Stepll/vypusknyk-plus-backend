@@ -259,6 +259,10 @@ public class AdminService : IAdminService
         return p is null ? null : MapProductDetail(p);
     }
 
+    public async Task<List<ProductAttributeSetResponse>> GetProductAttributeSetsAsync() =>
+        (await _db.ProductCategories.OrderBy(c => c.Order).Select(c => new { c.Id, c.Name }).ToListAsync())
+            .ConvertAll(c => new ProductAttributeSetResponse(c.Id, ProductAttributeSets.For(c.Name)));
+
     public async Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request)
     {
         var product = new Product
@@ -271,6 +275,7 @@ public class AdminService : IAdminService
             SubcategoryId = request.SubcategoryId,
             Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color,
             Tags = request.Tags,
+            Attributes = ProductAttribute.Clean(request.Attributes ?? []),
             Popular = request.Popular,
             IsNew = request.IsNew,
             IsDeleted = false,
@@ -305,6 +310,7 @@ public class AdminService : IAdminService
         product.SubcategoryId = request.SubcategoryId;
         product.Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color;
         product.Tags = request.Tags;
+        if (request.Attributes is not null) product.Attributes = ProductAttribute.Clean(request.Attributes);
         product.Popular = request.Popular;
         product.IsNew = request.IsNew;
         product.IsDeleted = request.IsDeleted;
@@ -810,6 +816,7 @@ public class AdminService : IAdminService
         SubcategoryName = p.Subcategory?.Name,
         Color = p.Color,
         Tags = p.Tags,
+        Attributes = p.Attributes,
         Popular = p.Popular,
         IsNew = p.IsNew,
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey),

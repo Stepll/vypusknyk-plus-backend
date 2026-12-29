@@ -1,3 +1,5 @@
+using VypusknykPlus.Application.Entities;
+
 namespace VypusknykPlus.Application.DTOs.Admin;
 
 public class AdminProductDetailResponse
@@ -13,6 +15,7 @@ public class AdminProductDetailResponse
     public string? SubcategoryName { get; set; }
     public string? Color { get; set; }
     public string[] Tags { get; set; } = [];
+    public List<ProductAttribute> Attributes { get; set; } = [];
     public bool Popular { get; set; }
     public bool IsNew { get; set; }
     public string? ImageUrl { get; set; }

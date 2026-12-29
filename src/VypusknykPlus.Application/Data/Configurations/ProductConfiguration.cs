@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using VypusknykPlus.Application.Entities;
 
@@ -7,6 +9,8 @@ namespace VypusknykPlus.Application.Data.Configurations;
 public class ProductConfiguration : IEntityTypeConfiguration<Product>
 {
     private static readonly DateTime SeedDate = new(2026, 4, 8, 0, 0, 0, DateTimeKind.Utc);
+
+    private static readonly JsonSerializerOptions AttributesJson = new(JsonSerializerDefaults.Web);
 
     public void Configure(EntityTypeBuilder<Product> builder)
     {
@@ -17,6 +21,12 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Color).HasMaxLength(50);
         builder.Property(p => p.Price).HasPrecision(10, 2);
         builder.Property(p => p.Description).HasMaxLength(2000);
+
+        builder.Property(p => p.Attributes).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
+            list => JsonSerializer.Serialize(list, AttributesJson),
+            json => JsonSerializer.Deserialize<List<ProductAttribute>>(json, AttributesJson) ?? new(),
+            new ValueComparer<List<ProductAttribute>>(
+                (a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, (hash, a) => HashCode.Combine(hash, a)), list => list.ToList()));
 
         builder.Property(p => p.ImageKey).HasMaxLength(500).IsRequired(false);
 

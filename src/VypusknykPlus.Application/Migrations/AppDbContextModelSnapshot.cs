@@ -1501,6 +1501,12 @@ namespace VypusknykPlus.Application.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Attributes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<long>("CategoryId")
                         .HasColumnType("bigint");
 
@@ -1563,6 +1569,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 1L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "coral",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1579,6 +1586,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 2L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "blue-yellow",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1595,6 +1603,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 3L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "gold",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1611,6 +1620,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 4L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "white",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1627,6 +1637,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 5L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "red",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1643,6 +1654,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 6L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "purple",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1659,6 +1671,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 7L,
+                            Attributes = "[]",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Металева медаль на стрічці з гравіюванням імені та року. Діаметр 70 мм, колір на вибір.",
@@ -1674,6 +1687,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 8L,
+                            Attributes = "[]",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Класична шкільна медаль із зображенням книги та факела. Золоте або срібне покриття.",
@@ -1689,6 +1703,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 9L,
+                            Attributes = "[]",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Спортивна медаль для олімпіад і змагань. I, II, III місця. Індивідуальна гравіювання.",
@@ -1704,6 +1719,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 10L,
+                            Attributes = "[]",
                             CategoryId = 3L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Святкова грамота А4 з іменем, класом та датою. Кольоровий друк на дизайнерському папері.",
@@ -1719,6 +1735,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 11L,
+                            Attributes = "[]",
                             CategoryId = 3L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Преміальний диплом на картоні з тисненням і стрічкою. Формат A4.",
@@ -1734,6 +1751,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 12L,
+                            Attributes = "[]",
                             CategoryId = 4L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Комплект для класу: стрічки + медаль + грамота для кожного учня. Знижка 15% від окремих цін.",
@@ -1749,6 +1767,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 13L,
+                            Attributes = "[]",
                             CategoryId = 4L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Металева зірка-підвіска із гравіюванням на замовлення. Можна прикріпити до стрічки або рюкзака.",
@@ -1764,6 +1783,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 14L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "green",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1780,6 +1800,7 @@ namespace VypusknykPlus.Application.Migrations
                         new
                         {
                             Id = 15L,
+                            Attributes = "[]",
                             CategoryId = 1L,
                             Color = "black",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),

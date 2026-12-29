@@ -102,6 +102,7 @@ public class ProductService : IProductService
         IsNew = p.IsNew,
         Description = p.Description,
         Tags = p.Tags,
+        Attributes = p.Attributes,
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey)
     };
 }

@@ -1,3 +1,5 @@
+using VypusknykPlus.Application.Entities;
+
 namespace VypusknykPlus.Application.DTOs.Products;
 
 public class ProductResponse
@@ -15,5 +17,6 @@ public class ProductResponse
     public bool IsNew { get; set; }
     public string Description { get; set; } = string.Empty;
     public string[] Tags { get; set; } = [];
+    public List<ProductAttribute> Attributes { get; set; } = [];
     public string? ImageUrl { get; set; }
 }

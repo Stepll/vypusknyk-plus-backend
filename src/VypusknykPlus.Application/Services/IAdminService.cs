@@ -13,6 +13,7 @@ public interface IAdminService
 
     Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize);
     Task<AdminProductDetailResponse?> GetProductAsync(long id);
+    Task<List<ProductAttributeSetResponse>> GetProductAttributeSetsAsync();
     Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request);
     Task<AdminProductDetailResponse> UpdateProductAsync(long id, SaveProductRequest request);
     Task DeleteProductAsync(long id);

@@ -33,6 +33,11 @@ public class AdminProductsController : ControllerBase
         return Ok(product);
     }
 
+    /// <summary>Characteristics to offer for each category while filling in a product</summary>
+    [HttpGet("attribute-sets")]
+    public async Task<ActionResult<List<ProductAttributeSetResponse>>> GetAttributeSets() =>
+        Ok(await _admin.GetProductAttributeSetsAsync());
+
     [HttpPost]
     public async Task<ActionResult<AdminProductDetailResponse>> Create([FromBody] SaveProductRequest request)
     {

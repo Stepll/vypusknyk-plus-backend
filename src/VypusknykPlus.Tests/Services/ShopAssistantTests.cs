@@ -36,7 +36,7 @@ public class ShopAssistantTests : IDisposable
             new AttemptLimiter(new MemoryCache(new MemoryCacheOptions())), new CreateOrderRequestValidator(), Options.Create(new EmailSettings { FrontendUrl = "https://shop.example/" }), Mock.Of<IMetricsService>());
 
         _db.Products.AddRange(
-            new Product { Id = 1, Name = "Медаль", Price = 85, MinOrder = 5, Category = new ProductCategory { Id = 2, Name = "Медалі" } },
+            new Product { Id = 1, Name = "Медаль", Price = 85, MinOrder = 5, Attributes = [new("Матеріал", "Цинковий сплав")], Category = new ProductCategory { Id = 2, Name = "Медалі" } },
             new Product { Id = 2, Name = "Стрічка біла", Price = 60, MinOrder = 1, Category = new ProductCategory { Id = 1, Name = "Стрічки" } });
         _db.RibbonMaterials.AddRange(new RibbonMaterial { Slug = "atlas", Name = "Атлас", SortOrder = 1 }, new RibbonMaterial { Slug = "satin", Name = "Сатин" });
         _db.RibbonColors.AddRange(new RibbonColor { Slug = "blue", Name = "Синій" }, new RibbonColor { Slug = "gold", Name = "Золотий" }, new RibbonColor { Slug = "red", Name = "Червоний", IsActive = false });
@@ -170,6 +170,8 @@ public class ShopAssistantTests : IDisposable
         var product = found.GetProperty("products").EnumerateArray().Single();
         Assert.Equal((2, "https://shop.example/catalog/2"), (product.GetProperty("product_id").GetInt32(), product.GetProperty("url").GetString()));
         Assert.Equal(2, (await Read(_sut.CatalogAsync(null, null))).GetProperty("found").GetInt32());
+        var medal = (await Read(_sut.CatalogAsync("цинковий", null))).GetProperty("products").EnumerateArray().Single();
+        Assert.Equal("Цинковий сплав", medal.GetProperty("characteristics").GetProperty("Матеріал").GetString());
 
         var options = await Read(_sut.RibbonOptionsAsync());
         Assert.Equal(["blue", "gold"], options.GetProperty("colors").EnumerateArray().Select(c => c.GetProperty("slug").GetString()));

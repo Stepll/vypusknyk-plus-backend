@@ -20,9 +20,9 @@ public class ShopTools(ShopAssistant shop, IHttpContextAccessor http)
         """;
 
     [McpServerTool(Name = "catalog", Title = "Каталог товарів", ReadOnly = true, OpenWorld = false)]
-    [Description("Готові товари: ціни, мінімальна кількість, категорії, посилання. Без параметрів повертає все.")]
+    [Description("Готові товари: ціни, характеристики (матеріал, розмір, колір, для кого), мінімальна кількість, категорії, посилання. Без параметрів повертає все.")]
     public Task<object> Catalog(
-        [Description("Слова для пошуку в назві й описі, українською")] string? search = null,
+        [Description("Слова для пошуку в назві, описі й характеристиках, українською")] string? search = null,
         [Description("Назва категорії, наприклад «Медалі»")] string? category = null) => shop.CatalogAsync(search, category);
 
     [McpServerTool(Name = "ribbon_options", Title = "Варіанти стрічки", ReadOnly = true, OpenWorld = false)]

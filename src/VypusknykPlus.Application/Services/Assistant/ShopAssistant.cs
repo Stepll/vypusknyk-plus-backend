@@ -28,10 +28,10 @@ public class ShopAssistant(
     {
         var settings = await SettingsAsync("catalog_enabled", "Каталог тимчасово недоступний");
         var all = await db.Products.OrderByDescending(p => p.Popular).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description }).ToListAsync();
+            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description, p.Attributes }).ToListAsync();
         var words = (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var found = all.Where(p => string.IsNullOrWhiteSpace(category) || Has(p.Category, category.Trim()))
-            .Where(p => words.All(w => Has(p.Name, w) || Has(p.Description, w) || Has(p.Category, w))).ToList();
+            .Where(p => words.All(w => Has(p.Name, w) || Has(p.Description, w) || Has(p.Category, w) || p.Attributes.Any(a => Has(a.Value, w)))).ToList();
         var prices = new RibbonPrices(settings);
 
         return new
@@ -43,6 +43,7 @@ public class ShopAssistant(
                 product_id = p.Id, name = p.Name, category = p.Category, color = p.Color, price_uah = p.Price, min_quantity = Math.Max(1, p.MinOrder),
                 // Names are printed only on ribbons
                 price_with_name_uah = p.Category == Ribbons ? prices.Ready(p.Name, p.Price).Select(t => new { from_quantity = t.From, price = t.Named }) : null,
+                characteristics = p.Attributes.Count > 0 ? p.Attributes.ToDictionary(a => a.Name, a => a.Value) : null,
                 description = p.Description, url = $"{Shop}/catalog/{p.Id}",
             }),
             terms = Terms(settings),
