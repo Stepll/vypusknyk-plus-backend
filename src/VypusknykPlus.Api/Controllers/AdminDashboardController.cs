@@ -13,8 +13,13 @@ namespace VypusknykPlus.Api.Controllers;
 public class AdminDashboardController : ControllerBase
 {
     private readonly IDashboardService _dashboard;
+    private readonly IMetricsService _metrics;
 
-    public AdminDashboardController(IDashboardService dashboard) => _dashboard = dashboard;
+    public AdminDashboardController(IDashboardService dashboard, IMetricsService metrics) => (_dashboard, _metrics) = (dashboard, metrics);
+
+    /// <summary>Both days are Kyiv days and are included.</summary>
+    [HttpGet("metrics")]
+    public async Task<ActionResult<MetricsResponse>> GetMetrics([FromQuery] DateOnly from, [FromQuery] DateOnly to) => Ok(await _metrics.GetAsync(from, to));
 
     [HttpGet]
     public async Task<ActionResult<DashboardResponse>> Get()

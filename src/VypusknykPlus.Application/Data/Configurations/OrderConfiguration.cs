@@ -12,6 +12,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.Property(o => o.OrderNumber).IsRequired().HasMaxLength(20);
         builder.Property(o => o.Source).IsRequired().HasMaxLength(20).HasDefaultValue("site");
+        builder.Property(o => o.Channel).HasMaxLength(20);
         builder.Property(o => o.Total).HasPrecision(10, 2);
 
         builder.HasOne(o => o.OrderStatus)

@@ -16,7 +16,8 @@ namespace VypusknykPlus.Application.Services.Assistant;
 /// </summary>
 public class ShopAssistant(
     AppDbContext db, IOrderPricingService pricing, IPromotionService promotions, IAppSettingsService appSettings, IOrderService orders,
-    INovaPoshtaService novaPoshta, AttemptLimiter attempts, IValidator<CreateOrderRequest> validator, IOptions<EmailSettings> links)
+    INovaPoshtaService novaPoshta, AttemptLimiter attempts, IValidator<CreateOrderRequest> validator, IOptions<EmailSettings> links,
+    IMetricsService metrics)
 {
     private const string Ribbons = "Стрічки";
     private string Shop => links.Value.FrontendUrl.TrimEnd('/');
@@ -89,6 +90,9 @@ public class ShopAssistant(
         var settings = await appSettings.GetPublicAsync();
         var check = NameList.Parse(list, Number(settings, "ribbon_max_names_per_class", 40), Number(settings, "ribbon_max_classes", 20));
         if (check.Total == 0) throw new ArgumentException("У списку не знайдено імен. Передайте його текстом: одна людина в рядку, клас окремим рядком або колонкою");
+        metrics.Count(Metric.NameLists);
+        if (check.Problems.Count > 0) metrics.Count(Metric.NameListsWithProblems);
+        metrics.Count(Metric.NameProblems, check.Problems.Count);
         return new
         {
             total = check.Total,

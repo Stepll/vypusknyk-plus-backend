@@ -43,4 +43,6 @@ public class CreateOrderRequest
     public long? UserPromoCardId { get; set; }
     /// <summary>The sum the buyer saw. The order is refused if a discount has ended meanwhile.</summary>
     public decimal? ExpectedTotal { get; set; }
+    /// <summary>One of VisitChannel, for statistics.</summary>
+    public string? Channel { get; set; }
 }

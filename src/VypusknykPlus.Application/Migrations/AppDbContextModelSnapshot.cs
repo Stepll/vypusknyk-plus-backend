@@ -841,6 +841,23 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("CustomerEmails");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.DailyCounter", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Day", "Name");
+
+                    b.ToTable("DailyCounters");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.Delivery", b =>
                 {
                     b.Property<long>("Id")
@@ -1100,6 +1117,10 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("bigint");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Comment")
                         .HasMaxLength(1000)

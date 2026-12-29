@@ -33,7 +33,7 @@ public class ShopAssistantTests : IDisposable
         var orders = new OrderService(_db, pricing, Mock.Of<ILogger<OrderService>>(), Mock.Of<IBackgroundTaskRunner>(), promotions.Object, settings,
             Mock.Of<IImageService>(i => i.StorageUrl == "https://shop.example/storage/"));
         _sut = new ShopAssistant(_db, pricing, promotions.Object, settings, orders, _novaPoshta.Object,
-            new AttemptLimiter(new MemoryCache(new MemoryCacheOptions())), new CreateOrderRequestValidator(), Options.Create(new EmailSettings { FrontendUrl = "https://shop.example/" }));
+            new AttemptLimiter(new MemoryCache(new MemoryCacheOptions())), new CreateOrderRequestValidator(), Options.Create(new EmailSettings { FrontendUrl = "https://shop.example/" }), Mock.Of<IMetricsService>());
 
         _db.Products.AddRange(
             new Product { Id = 1, Name = "Медаль", Price = 85, MinOrder = 5, Category = new ProductCategory { Id = 2, Name = "Медалі" } },

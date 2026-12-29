@@ -90,6 +90,7 @@ public class AdminAccessTests : IDisposable
     [
         "AuthController", "AdminAuthController", "OrdersController", "CartController", "PromotionsController",
         "DesignsController", "BadgeDesignsController", "CertificateDesignsController",
+        "MetricsController", // only adds one to a counter from a fixed list
     ];
 
     [Fact]

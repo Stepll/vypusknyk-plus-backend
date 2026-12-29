@@ -22,6 +22,8 @@ public class AdminOrderResponse
     public string Status { get; set; } = string.Empty;
     /// <summary>site, agent, bot or admin.</summary>
     public string Source { get; set; } = string.Empty;
+    /// <summary>What brought the buyer to the site, one of VisitChannel.</summary>
+    public string? Channel { get; set; }
     /// <summary>Waits for a person's confirmation.</summary>
     public bool IsDraft { get; set; }
     public decimal Total { get; set; }

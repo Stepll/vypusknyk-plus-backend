@@ -42,20 +42,25 @@ public static class McpSetup
                 // Only the name and the result go to the log: arguments hold names, phones and addresses
                 var log = context.Services!.GetRequiredService<ILoggerFactory>().CreateLogger("Mcp");
                 var (tool, clock) = (context.MatchedPrimitive?.Id ?? "unknown", Stopwatch.StartNew());
+                var metrics = context.Services!.GetRequiredService<IMetricsService>();
+                void Count(bool done) => metrics.Count(Metric.Tool(Admin.Any(t => t.Tool.ProtocolTool.Name == tool), tool, done));
                 try
                 {
                     var result = await next(context, ct);
                     log.LogInformation("Tool {Tool} {Result} in {Elapsed} ms", tool, result.IsError == true ? "refused" : "done", clock.ElapsedMilliseconds);
+                    Count(result.IsError != true);
                     return result;
                 }
                 catch (Exception ex) when (Explain(ex) is { } message)
                 {
                     log.LogInformation("Tool {Tool} refused in {Elapsed} ms: {Kind}", tool, clock.ElapsedMilliseconds, ex.GetType().Name);
+                    Count(false);
                     return Error(message);
                 }
                 catch (Exception ex) when (ex is not (McpException or OperationCanceledException))
                 {
                     log.LogError(ex, "Tool {Tool} failed", tool);
+                    Count(false);
                     return Error("Сталася помилка на сервері магазину. Спробуйте ще раз за кілька хвилин");
                 }
             }));

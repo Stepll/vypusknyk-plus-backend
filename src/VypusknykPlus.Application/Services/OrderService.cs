@@ -75,6 +75,7 @@ public partial class OrderService : IOrderService
                 .Select(s => s.Id)
                 .FirstAsync(),
             Source = source,
+            Channel = source == OrderSource.Site ? VisitChannel.Known(request.Channel) : null,
             UserId = userId,
             IsAnonymous = false,
             GuestToken = guestToken,

@@ -840,6 +840,7 @@ public class AdminService : IAdminService
         CreatedAt = o.CreatedAt,
         Status = o.OrderStatus?.Name ?? string.Empty,
         Source = o.Source,
+        Channel = o.Channel,
         IsDraft = o.OrderStatus?.IsDraft ?? false,
         Total = o.Total,
         FreeDelivery = o.FreeDelivery,

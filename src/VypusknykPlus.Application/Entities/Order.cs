@@ -9,6 +9,8 @@ public class Order : BaseEntity
     public OrderStatus OrderStatus { get; set; } = null!;
     /// <summary>One of OrderSource.</summary>
     public string Source { get; set; } = "site";
+    /// <summary>What brought the buyer to the shop, one of VisitChannel. Null when unknown.</summary>
+    public string? Channel { get; set; }
     public decimal Total { get; set; }
     /// <summary>The shop pays for delivery. Fixed when the order is made, so a later change of the threshold does not break the promise.</summary>
     public bool FreeDelivery { get; set; }
