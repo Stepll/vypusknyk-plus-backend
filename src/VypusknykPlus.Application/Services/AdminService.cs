@@ -212,13 +212,14 @@ public class AdminService : IAdminService
                 sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(id, CustomerNotifier.ShippedStatus));
     }
 
-    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize)
+    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null)
     {
         var query = _db.Products
             .IgnoreQueryFilters()
             .Include(p => p.Category)
             .Include(p => p.Subcategory)
             .AsNoTracking();
+        if (hidden is { } only) query = query.Where(p => p.IsDeleted == only);
 
         var total = await query.CountAsync();
         var items = await query
@@ -332,6 +333,19 @@ public class AdminService : IAdminService
         product.IsDeleted = true;
         product.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+    }
+
+    public async Task<int> SetProductsHiddenAsync(List<long> ids, bool hidden)
+    {
+        // Loaded and saved, not updated with one query: this way each product gets its line in the history
+        var products = await _db.Products.IgnoreQueryFilters().Where(p => ids.Contains(p.Id) && p.IsDeleted != hidden).ToListAsync();
+        foreach (var product in products)
+        {
+            product.IsDeleted = hidden;
+            product.UpdatedAt = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync();
+        return products.Count;
     }
 
     public async Task<AdminProductDetailResponse> UploadProductImageAsync(long productId, Stream stream, string contentType, string? source = null)

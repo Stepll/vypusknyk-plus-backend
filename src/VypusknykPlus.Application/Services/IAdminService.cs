@@ -11,12 +11,13 @@ public interface IAdminService
     Task UpdateOrderStatusAsync(long id, string status, string? adminName = null);
     Task SetTrackingNumberAsync(long id, string? number, string? adminName = null);
 
-    Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize);
+    Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null);
     Task<AdminProductDetailResponse?> GetProductAsync(long id);
     Task<List<ProductAttributeSetResponse>> GetProductAttributeSetsAsync();
     Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request);
     Task<AdminProductDetailResponse> UpdateProductAsync(long id, SaveProductRequest request);
     Task DeleteProductAsync(long id);
+    Task<int> SetProductsHiddenAsync(List<long> ids, bool hidden);
     Task<AdminProductDetailResponse> UploadProductImageAsync(long productId, Stream stream, string contentType, string? source = null);
     Task<AdminProductDetailResponse> DeleteProductImageAsync(long productId, long imageId);
     Task<AdminProductDetailResponse> SetPreviewImageAsync(long productId, long imageId);

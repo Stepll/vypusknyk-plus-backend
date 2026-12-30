@@ -23,9 +23,10 @@ public class AdminProductsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminProductResponse>>> GetAll(
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20)
+        [FromQuery] int pageSize = 20,
+        [FromQuery] bool? hidden = null)
     {
-        return Ok(await _admin.GetProductsAsync(page, pageSize));
+        return Ok(await _admin.GetProductsAsync(page, pageSize, hidden));
     }
 
     [HttpGet("{id:long}")]
@@ -72,6 +73,11 @@ public class AdminProductsController : ControllerBase
         await _admin.DeleteProductAsync(id);
         return NoContent();
     }
+
+    /// <summary>Shows or hides many products at once</summary>
+    [HttpPatch("status")]
+    public async Task<ActionResult<ProductStatusResponse>> SetStatus([FromBody] ProductStatusRequest request) =>
+        Ok(new ProductStatusResponse(await _admin.SetProductsHiddenAsync(request.Ids, request.IsDeleted!.Value)));
 
     [HttpPost("{id:long}/images")]
     [Consumes("multipart/form-data")]

@@ -125,6 +125,8 @@ public class AuditInterceptor : SaveChangesInterceptor
                         .Where(p => p.IsModified && !ExcludedFields.Contains(p.Metadata.Name))
                         .Select(p => new FieldChange(p.Metadata.Name, AuditValue(p, p.OriginalValue), AuditValue(p, p.CurrentValue)))
                         .ToList();
+                    if (isDeletedProp is { IsModified: true, OriginalValue: true })
+                        changes.Add(new FieldChange("IsDeleted", "Прихований", "Активний"));
 
                     if (changes.Count == 0) continue;
                     changesJson = JsonSerializer.Serialize(changes, JsonOpts);
