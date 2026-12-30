@@ -43,7 +43,7 @@ public class ProductAssistant(AppDbContext db, IProductSheetService sheets, IAdm
 
     public async Task<object> ProductsAsync(string? search, string? category, bool? hidden, int limit)
     {
-        var query = db.Products.IgnoreQueryFilters().AsNoTracking().Include(p => p.Category).Include(p => p.Subcategory).Include(p => p.Images).AsQueryable();
+        var query = db.Products.IgnoreQueryFilters().Where(p => !p.IsRemoved).AsNoTracking().Include(p => p.Category).Include(p => p.Subcategory).Include(p => p.Images).AsQueryable();
         if (!string.IsNullOrWhiteSpace(category))
         {
             var id = (await CategoryAsync(category)).Id;

@@ -8,6 +8,8 @@ public class ProductStatusRequest
 
     /// <summary>true hides the products from the shop, false shows them</summary>
     public bool? IsDeleted { get; set; }
+    /// <summary>Counts only with IsDeleted</summary>
+    public bool IsRemoved { get; set; }
 }
 
 /// <param name="Changed">Products that already had this status are not counted</param>

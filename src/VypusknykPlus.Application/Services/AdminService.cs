@@ -221,19 +221,33 @@ public class AdminService : IAdminService
                 sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(id, CustomerNotifier.ShippedStatus));
     }
 
-    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null, string? search = null)
+    private IQueryable<Product> FilterProducts(bool? hidden, string? search, bool withRemoved)
     {
-        var query = _db.Products
-            .IgnoreQueryFilters()
-            .Include(p => p.Category)
-            .Include(p => p.Subcategory)
-            .AsNoTracking();
+        var query = _db.Products.IgnoreQueryFilters().AsNoTracking();
+        if (!withRemoved) query = query.Where(p => !p.IsRemoved);
         if (hidden is { } only) query = query.Where(p => p.IsDeleted == only);
         foreach (var word in (search ?? "").ToLower().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(10))
         {
             long? id = long.TryParse(word, out var number) ? number : null;
             query = query.Where(p => p.Id == id || p.Name.ToLower().Contains(word) || p.Sku != null && p.Sku.ToLower().Contains(word));
         }
+        return query;
+    }
+
+    // The product itself may be out of the filter: it is only the place in the list to look from
+    public async Task<ProductNeighborsResponse> GetProductNeighborsAsync(long id, bool? hidden = null, string? search = null, bool withRemoved = false)
+    {
+        var query = FilterProducts(hidden, search, withRemoved);
+        return new(
+            await query.Where(p => p.Id < id).MaxAsync(p => (long?)p.Id),
+            await query.Where(p => p.Id > id).MinAsync(p => (long?)p.Id));
+    }
+
+    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null, string? search = null, bool withRemoved = false)
+    {
+        var query = FilterProducts(hidden, search, withRemoved)
+            .Include(p => p.Category)
+            .Include(p => p.Subcategory);
 
         var total = await query.CountAsync();
         var items = await query
@@ -256,6 +270,7 @@ public class AdminService : IAdminService
                 SubcategoryName = p.Subcategory?.Name,
                 ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
                 IsDeleted = p.IsDeleted,
+                IsRemoved = p.IsRemoved,
                 Sku = p.Sku,
                 Availability = p.Availability,
                 VariantGroup = p.VariantGroup,
@@ -331,7 +346,7 @@ public class AdminService : IAdminService
     {
         if (OneLine(request.Sku)?.ToLower() is not { } sku) return;
         var other = await _db.Products.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.Id != productId && p.Sku != null && p.Sku.ToLower() == sku);
-        if (other is not null) throw new ArgumentException($"Артикул «{other.Sku}» уже має товар «{other.Name}» (ID {other.Id})");
+        if (other is not null) throw new ArgumentException($"Артикул «{other.Sku}» уже має {(other.IsRemoved ? "видалений товар" : "товар")} «{other.Name}» (ID {other.Id})");
     }
 
     private static string? OneLine(string? text) =>
@@ -351,6 +366,7 @@ public class AdminService : IAdminService
         product.Popular = request.Popular;
         product.IsNew = request.IsNew;
         product.IsDeleted = request.IsDeleted;
+        product.IsRemoved = request.IsDeleted && (request.IsRemoved ?? product.IsRemoved);
         if (request.Sku is not null) product.Sku = OneLine(request.Sku);
         if (request.Availability is not null) product.Availability = request.Availability;
         if (request.VariantGroup is not null) product.VariantGroup = OneLine(request.VariantGroup);
@@ -361,21 +377,19 @@ public class AdminService : IAdminService
 
     public async Task DeleteProductAsync(long id)
     {
-        var product = await _db.Products.FindAsync(id)
-            ?? throw new KeyNotFoundException($"Продукт {id} не знайдено");
-
-        product.IsDeleted = true;
-        product.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
+        if (!await _db.Products.IgnoreQueryFilters().AnyAsync(p => p.Id == id)) throw new KeyNotFoundException($"Продукт {id} не знайдено");
+        await SetProductsStatusAsync([id], hidden: true, removed: true);
     }
 
-    public async Task<int> SetProductsHiddenAsync(List<long> ids, bool hidden)
+    public async Task<int> SetProductsStatusAsync(List<long> ids, bool hidden, bool removed = false)
     {
+        removed = hidden && removed;
         // Loaded and saved, not updated with one query: this way each product gets its line in the history
-        var products = await _db.Products.IgnoreQueryFilters().Where(p => ids.Contains(p.Id) && p.IsDeleted != hidden).ToListAsync();
+        var products = await _db.Products.IgnoreQueryFilters().Where(p => ids.Contains(p.Id) && (p.IsDeleted != hidden || p.IsRemoved != removed)).ToListAsync();
         foreach (var product in products)
         {
             product.IsDeleted = hidden;
+            product.IsRemoved = removed;
             product.UpdatedAt = DateTime.UtcNow;
         }
         await _db.SaveChangesAsync();
@@ -943,6 +957,7 @@ public class AdminService : IAdminService
         VariantGroup = p.VariantGroup,
         Package = new() { WeightGrams = p.WeightGrams, LengthCm = p.PackageLengthCm, WidthCm = p.PackageWidthCm, HeightCm = p.PackageHeightCm },
         IsDeleted = p.IsDeleted,
+        IsRemoved = p.IsRemoved,
         CreatedAt = p.CreatedAt,
         UpdatedAt = p.UpdatedAt,
         Images = p.Images.Select(i => new ProductImageResponse

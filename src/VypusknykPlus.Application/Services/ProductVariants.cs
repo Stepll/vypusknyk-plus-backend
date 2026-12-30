@@ -21,7 +21,7 @@ public static class ProductVariants
         [
             .. group.OrderBy(p => p.Id).Select(p => new ProductVariantResponse
             {
-                Id = p.Id, Name = p.Name, Color = p.Color, Availability = p.Availability, ImageUrl = images.GetPublicUrl(p.ImageKey), IsDeleted = p.IsDeleted,
+                Id = p.Id, Name = p.Name, Color = p.Color, Availability = p.Availability, ImageUrl = images.GetPublicUrl(p.ImageKey), IsDeleted = p.IsDeleted, IsRemoved = p.IsRemoved,
                 Values = differ.ToDictionary(name => name, name => ValueOf(p, name) ?? Unknown),
             }),
         ];

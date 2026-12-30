@@ -15,7 +15,7 @@ namespace VypusknykPlus.Application.Services;
 public partial class ProductSheetService(AppDbContext db, IImageService images) : IProductSheetService
 {
     private const int MaxRows = 2000, MaxPhotos = 20, MaxSourceLength = 1000;
-    private const string Id = "ID", Photos = "Фото", Yes = "Так", No = "Ні", Active = "Активний", Hidden = "Прихований";
+    private const string Id = "ID", Photos = "Фото", Yes = "Так", No = "Ні", Active = "Активний", Hidden = "Прихований", Removed = "Видалений";
 
     private static readonly NumberFormatInfo Ukrainian = new() { NumberDecimalSeparator = "," };
     private static readonly SaveProductRequestValidator Validator = new();
@@ -51,7 +51,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
         new("Довжина пакування, см", "Package.LengthCm", (p, _) => Size(p.Package?.LengthCm), (p, text, _) => Package(p).LengthCm = Size(text)),
         new("Ширина пакування, см", "Package.WidthCm", (p, _) => Size(p.Package?.WidthCm), (p, text, _) => Package(p).WidthCm = Size(text)),
         new("Висота пакування, см", "Package.HeightCm", (p, _) => Size(p.Package?.HeightCm), (p, text, _) => Package(p).HeightCm = Size(text)),
-        new("Статус", nameof(SaveProductRequest.IsDeleted), (p, _) => p.IsDeleted ? Hidden : Active, (p, text, _) => p.IsDeleted = IsHidden(text)),
+        new("Статус", nameof(SaveProductRequest.IsDeleted), (p, _) => !p.IsDeleted ? Active : p.IsRemoved == true ? Removed : Hidden, (p, text, _) => (p.IsDeleted, p.IsRemoved) = Status(text)),
     ];
 
     // Names from the older files and those that come to mind first
@@ -76,7 +76,8 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
         var categories = new Categories(await db.ProductCategories.Include(c => c.Subcategories).AsNoTracking().ToListAsync());
         var query = db.Products.IgnoreQueryFilters().Include(p => p.Images).AsQueryable();
         var products = await (save ? query : query.AsNoTracking()).OrderBy(p => p.Id).ToListAsync();
-        var byName = products.ToLookup(p => Key(p.Name));
+        // The admin does not see the removed ones, so a row with such a name is a new product
+        var byName = products.Where(p => !p.IsRemoved).ToLookup(p => Key(p.Name));
         var byId = products.ToDictionary(p => p.Id);
         var skus = products.Where(p => p.Sku is not null).DistinctBy(p => Key(p.Sku)).ToDictionary(p => Key(p.Sku), p => p.Id);
         var takenSkus = new HashSet<string>();
@@ -246,7 +247,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
     private static SaveProductRequest ToRequest(Product p) => new()
     {
         Name = p.Name, Description = p.Description, Price = p.Price, MinOrder = p.MinOrder, CategoryId = p.CategoryId, SubcategoryId = p.SubcategoryId,
-        Color = p.Color, Tags = p.Tags, Attributes = [.. p.Attributes], Popular = p.Popular, IsNew = p.IsNew, IsDeleted = p.IsDeleted,
+        Color = p.Color, Tags = p.Tags, Attributes = [.. p.Attributes], Popular = p.Popular, IsNew = p.IsNew, IsDeleted = p.IsDeleted, IsRemoved = p.IsRemoved,
         Sku = p.Sku ?? "", Availability = p.Availability, VariantGroup = p.VariantGroup ?? "",
         Package = new() { WeightGrams = p.WeightGrams, LengthCm = p.PackageLengthCm, WidthCm = p.PackageWidthCm, HeightCm = p.PackageHeightCm },
     };
@@ -342,11 +343,12 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
         _ => throw new ArgumentException($"«{text}» має бути «{Yes}» або «{No}»"),
     };
 
-    private static bool IsHidden(string text) => Key(text) switch
+    private static (bool Hidden, bool Removed) Status(string text) => Key(text) switch
     {
-        "" or "активний" => false,
-        "прихований" or "приховано" or "видалено" or "видалений" => true,
-        _ => throw new ArgumentException($"«{text}» має бути «{Active}» або «{Hidden}»"),
+        "" or "активний" => (false, false),
+        "прихований" or "приховано" => (true, false),
+        "видалений" or "видалено" => (true, true),
+        _ => throw new ArgumentException($"«{text}» має бути «{Active}», «{Hidden}» або «{Removed}»"),
     };
 
     [GeneratedRegex(@"^#(N/A|REF!|VALUE!|DIV/0!|NAME\?|NUM!|NULL!)$")]

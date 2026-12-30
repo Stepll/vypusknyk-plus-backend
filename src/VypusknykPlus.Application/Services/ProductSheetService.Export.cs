@@ -19,6 +19,7 @@ public partial class ProductSheetService
         "Порожня клітинка нічого не змінює. Щоб стерти значення на сайті, напишіть «-».",
         "Зайві колонки й рядки можна видалити, з товарами на сайті нічого не станеться.",
         "Статус «Прихований» — товару не видно на сайті. Так можна підготувати товар заздалегідь.",
+        "Статус «Видалений» — товару немає ні на сайті, ні в списку товарів. Повернути його можна в адмінці.",
         "Група варіантів: дайте кільком товарам однаковий текст, наприклад «3Д атлас», і на сторінці товару покупець вибере напис і колір.",
         "Вага й розміри: одна штука з пакуванням. Вони підставляються в накладну Нової Пошти.",
         "Фото: посилання на картинку або назва файлу з комп'ютера, наприклад medal-1.jpg. Кілька фото розділяйте комою. Перше стане головним.",
@@ -31,7 +32,7 @@ public partial class ProductSheetService
     {
         var categories = new Categories(await db.ProductCategories.Include(c => c.Subcategories).AsNoTracking().OrderBy(c => c.Order).ThenBy(c => c.Id).ToListAsync());
         var products = withProducts
-            ? await db.Products.IgnoreQueryFilters().Include(p => p.Images.OrderBy(i => i.CreatedAt)).AsNoTracking().OrderBy(p => p.Id).ToListAsync()
+            ? await db.Products.IgnoreQueryFilters().Where(p => !p.IsRemoved).Include(p => p.Images.OrderBy(i => i.CreatedAt)).AsNoTracking().OrderBy(p => p.Id).ToListAsync()
             : [];
 
         using var book = new XLWorkbook();
@@ -83,7 +84,7 @@ public partial class ProductSheetService
                 "Підкатегорія" => [.. category.Subcategories.OrderBy(s => s.Order).Select(s => s.Name)],
                 "Колір для фільтра" => [.. ProductColors.Names],
                 "Популярний" or "Новинка" => [Yes, No],
-                "Статус" => [Active, Hidden],
+                "Статус" => [Active, Hidden, Removed],
                 "Наявність" => [.. ProductAvailability.Labels.Values],
                 _ => [],
             };

@@ -17,6 +17,8 @@ public class SaveProductRequest
     public bool Popular { get; set; }
     public bool IsNew { get; set; }
     public bool IsDeleted { get; set; }
+    /// <summary>Counts only with IsDeleted. Without a value a removed product stays removed</summary>
+    public bool? IsRemoved { get; set; }
     // null leaves the saved value of these as it is, an empty text clears it
     public string? Sku { get; set; }
     /// <summary>One of ProductAvailability</summary>

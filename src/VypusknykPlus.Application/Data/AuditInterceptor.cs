@@ -28,7 +28,7 @@ public class AuditInterceptor : SaveChangesInterceptor
 
     private static readonly HashSet<string> ExcludedFields =
     [
-        "IsDeleted", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt", "SavedDelivery"
+        "IsDeleted", "IsRemoved", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt", "SavedDelivery"
     ];
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -114,7 +114,8 @@ public class AuditInterceptor : SaveChangesInterceptor
             else
             {
                 var isDeletedProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == "IsDeleted");
-                if (isDeletedProp?.IsModified == true && isDeletedProp.CurrentValue is true)
+                var isRemovedProp = entry.Properties.FirstOrDefault(p => p.Metadata.Name == nameof(Product.IsRemoved));
+                if (isDeletedProp is { IsModified: true, CurrentValue: true } || isRemovedProp is { IsModified: true, CurrentValue: true })
                 {
                     action = "Delete";
                 }
@@ -125,8 +126,9 @@ public class AuditInterceptor : SaveChangesInterceptor
                         .Where(p => p.IsModified && !ExcludedFields.Contains(p.Metadata.Name))
                         .Select(p => new FieldChange(p.Metadata.Name, AuditValue(p, p.OriginalValue), AuditValue(p, p.CurrentValue)))
                         .ToList();
-                    if (isDeletedProp is { IsModified: true, OriginalValue: true })
-                        changes.Add(new FieldChange("IsDeleted", "Прихований", "Активний"));
+                    var restored = isRemovedProp is { IsModified: true, OriginalValue: true };
+                    if (restored || isDeletedProp is { IsModified: true, OriginalValue: true })
+                        changes.Add(new FieldChange("IsDeleted", restored ? "Видалений" : "Прихований", isDeletedProp?.CurrentValue is true ? "Прихований" : "Активний"));
 
                     if (changes.Count == 0) continue;
                     changesJson = JsonSerializer.Serialize(changes, JsonOpts);

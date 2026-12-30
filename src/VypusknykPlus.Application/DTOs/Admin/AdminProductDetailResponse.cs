@@ -23,6 +23,7 @@ public class AdminProductDetailResponse
     public bool PreviewWide { get; set; }
     public PreviewCrop? PreviewCrop { get; set; }
     public bool IsDeleted { get; set; }
+    public bool IsRemoved { get; set; }
     public string? Sku { get; set; }
     public string Availability { get; set; } = string.Empty;
     public string? VariantGroup { get; set; }

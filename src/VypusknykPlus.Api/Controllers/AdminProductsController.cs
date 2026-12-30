@@ -25,10 +25,16 @@ public class AdminProductsController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] bool? hidden = null,
-        [FromQuery] string? search = null)
+        [FromQuery] string? search = null,
+        [FromQuery] bool withRemoved = false)
     {
-        return Ok(await _admin.GetProductsAsync(page, pageSize, hidden, search));
+        return Ok(await _admin.GetProductsAsync(page, pageSize, hidden, search, withRemoved));
     }
+
+    /// <summary>The products before and after this one in the list with the same filter</summary>
+    [HttpGet("{id:long}/neighbors")]
+    public async Task<ActionResult<ProductNeighborsResponse>> GetNeighbors(long id, [FromQuery] bool? hidden = null, [FromQuery] string? search = null, [FromQuery] bool withRemoved = false) =>
+        Ok(await _admin.GetProductNeighborsAsync(id, hidden, search, withRemoved));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult<AdminProductDetailResponse>> GetById(long id)
@@ -75,10 +81,10 @@ public class AdminProductsController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Shows or hides many products at once</summary>
+    /// <summary>Shows, hides or removes many products at once</summary>
     [HttpPatch("status")]
     public async Task<ActionResult<ProductStatusResponse>> SetStatus([FromBody] ProductStatusRequest request) =>
-        Ok(new ProductStatusResponse(await _admin.SetProductsHiddenAsync(request.Ids, request.IsDeleted!.Value)));
+        Ok(new ProductStatusResponse(await _admin.SetProductsStatusAsync(request.Ids, request.IsDeleted!.Value, request.IsRemoved)));
 
     [HttpPost("{id:long}/images")]
     [Consumes("multipart/form-data")]

@@ -12,6 +12,7 @@ public class AdminProductResponse
     public string? SubcategoryName { get; set; }
     public string? ImageUrl { get; set; }
     public bool IsDeleted { get; set; }
+    public bool IsRemoved { get; set; }
     public string? Sku { get; set; }
     public string Availability { get; set; } = string.Empty;
     public string? VariantGroup { get; set; }

@@ -65,6 +65,20 @@ public class ProductSheetTests
     }
 
     [Fact]
+    public async Task RemovedProduct_IsNotExported_AndItsNameIsFree()
+    {
+        Assert.Empty((await One(["ID", "Статус"], [2, "Видалений"])).Errors);
+        Assert.Equal((true, true), (Saved(2).IsDeleted, Saved(2).IsRemoved));
+        Assert.Equal([1L], (await Service().ImportAsync(new() { Sheets = Read(await Service().ExportAsync(true)) }, false)).Rows.Select(r => r.ProductId!.Value));
+
+        var again = await One(["Назва", "Ціна", "Категорія"], ["Медаль", 95, "Медалі"]);
+        Assert.Equal((ProductImportRow.New, true), (again.Status, again.ProductId != 2));
+
+        await One(["ID", "Статус"], [2, "Прихований"]);
+        Assert.Equal((true, false), (Saved(2).IsDeleted, Saved(2).IsRemoved));
+    }
+
+    [Fact]
     public async Task ExportedFile_ChangesNothing()
     {
         var bytes = await Service().ExportAsync(true);
@@ -154,7 +168,7 @@ public class ProductSheetTests
     [InlineData("Підкатегорія", "За навчання", "немає «За навчання». Є: Для нагородження, Для вчителів")]
     [InlineData("Колір для фільтра", "Хакі", "немає кольору «Хакі»")]
     [InlineData("Популярний", "може", "має бути «Так» або «Ні»")]
-    [InlineData("Статус", "?", "має бути «Активний» або «Прихований»")]
+    [InlineData("Статус", "?", "має бути «Активний», «Прихований» або «Видалений»")]
     [InlineData("Ширина", "#N/A", "помилкою формули")]
     public async Task Mistake_IsExplained_AndTheRowIsNotSaved(string column, object value, string message)
     {

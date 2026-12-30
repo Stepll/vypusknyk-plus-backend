@@ -37,5 +37,8 @@ public class Product
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>Hidden from the shop</summary>
     public bool IsDeleted { get; set; }
+    /// <summary>Also gone from the lists of the admin panel. Always together with IsDeleted, so the shop needs to check only that</summary>
+    public bool IsRemoved { get; set; }
 }
