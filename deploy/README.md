@@ -24,6 +24,9 @@ age -d -i КЛЮЧ -o copy.tar vypusknyk-ДАТА.tar.age   # лише для к
 mkdir copy && tar -C copy -xf copy.tar && cd copy && sha256sum -c SHA256SUMS
 
 # Новий сервер: спершу env → prod/.env (права 600), docker-compose.yml, образ MinIO, потім лише база й сховище
+# Образ MinIO з /root/minio-image-*.tar.gz завантажується з тегом latest, а compose чекає тег версії:
+docker load -i minio-image-RELEASE.2025-09-07.tar.gz
+docker tag minio/minio:latest minio/minio:RELEASE.2025-09-07T16-13-09Z
 docker compose up -d db minio
 
 docker compose stop api
