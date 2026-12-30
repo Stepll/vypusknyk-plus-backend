@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using VypusknykPlus.Application.Data;
+using VypusknykPlus.Application.DTOs;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.DTOs.Products;
 using VypusknykPlus.Application.Entities;
@@ -72,6 +73,65 @@ public class ProductSettingsTests
         // They have their own choice on the page
         Assert.Equal([4, 5], (await Shop().GetRelatedAsync(1)).Select(p => p.Id).Order());
     }
+
+    [Fact]
+    public async Task VariantWithoutAValue_CanStillBeChosen()
+    {
+        Change(1, p => p.Attributes = [.. p.Attributes, new("Особливості", "Стрази")]);
+        await Variants(1, 3);
+        var variants = (await Shop().GetByIdAsync(1))!.Variants!;
+        Assert.Equal(["Колір=Синій, Особливості=Стрази", "Колір=Білий, Особливості=Не вказано"], variants.Select(v => string.Join(", ", v.Values.Select(x => $"{x.Key}={x.Value}"))));
+    }
+
+    [Theory]
+    [InlineData("", "1 4 5")]
+    [InlineData("popular", "1 4 5")]
+    [InlineData("price-asc", "3 4 5")]
+    [InlineData("price-desc", "2 4 5")]
+    public async Task Catalog_ShowsOneVariantOfAGroup(string sort, string expected)
+    {
+        await Variants(1, 2, 3);
+        Change(2, p => (p.Price, p.Color) = (70, "blue"));
+        Change(3, p => (p.Price, p.Color) = (50, "white"));
+
+        var list = await Shop().GetAllAsync(new() { OnePerGroup = true, Sort = sort });
+        Assert.Equal((expected, 3), (Sorted(list), list.Total));
+        var shown = list.Items.Single(p => p.VariantCount is not null);
+        Assert.Equal((3, "blue white"), (shown.VariantCount, string.Join(' ', shown.VariantColors!)));
+
+        // The site map and the text for AI need every page
+        Assert.Equal("1 2 3 4 5", Sorted(await Shop().GetAllAsync(new() { Sort = sort })));
+    }
+
+    [Fact]
+    public async Task Catalog_ShowsTheVariantThatFitsTheFilter()
+    {
+        await Variants(1, 2, 3);
+        Change(1, p => p.Color = "blue");
+        Change(3, p => p.Color = "white");
+        async Task<string> Shown(string? color = null) => Sorted(await Shop().GetAllAsync(new() { OnePerGroup = true, Color = color }));
+
+        Assert.Equal("3", await Shown("white"));
+        Change(2, p => p.Popular = true);
+        Assert.Equal("2 4 5", await Shown());
+        Change(2, p => p.Availability = ProductAvailability.OutOfStock);
+        Assert.Equal("1 4 5", await Shown());
+
+        // A hidden one neither stands for the group nor is counted
+        Change(1, p => p.IsDeleted = true);
+        Change(2, p => p.IsDeleted = true);
+        var last = (await Shop().GetAllAsync(new() { OnePerGroup = true })).Items.Single(p => p.Id == 3);
+        Assert.Null(last.VariantCount);
+    }
+
+    [Fact]
+    public async Task Related_ShowsOneVariantOfAGroup()
+    {
+        await Variants(1, 2, 3);
+        Assert.Equal([3, 5], (await Shop().GetRelatedAsync(4)).Select(p => p.Id));
+    }
+
+    private static string Sorted(PagedResponse<ProductResponse> list) => string.Join(' ', list.Items.Select(p => p.Id).Order());
 
     [Fact]
     public async Task HiddenVariant_IsNotOffered()

@@ -10,6 +10,8 @@ public class ProductQueryParams
     public bool IsNew { get; set; }
     /// <summary>Only the first product of every category, for the home page</summary>
     public bool OnePerCategory { get; set; }
+    /// <summary>One product stands for all its variants, for the catalog. Without it the list is complete, as the site map needs</summary>
+    public bool OnePerGroup { get; set; }
     public string? Sort { get; set; }
     public string? Search { get; set; }
     public int Page { get; set; } = 1;

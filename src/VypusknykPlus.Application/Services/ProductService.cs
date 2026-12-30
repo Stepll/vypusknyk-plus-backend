@@ -62,6 +62,18 @@ public class ProductService : IProductService
             q = q.Where(p => first.Contains(p.Id));
         }
 
+        if (query.OnePerGroup)
+        {
+            var variants = await q.Where(p => p.VariantGroup != null)
+                .Select(p => new { p.Id, p.VariantGroup, p.Price, p.Popular, Out = p.Availability == ProductAvailability.OutOfStock }).ToListAsync();
+            // A list by price shows the price that put the group in its place, any other the popular variant or the first one added
+            var first = variants.OrderBy(p => p.Out)
+                .ThenBy(p => query.Sort?.ToLower() switch { "price-asc" => p.Price, "price-desc" => -p.Price, _ => 0 })
+                .ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
+                .DistinctBy(p => p.VariantGroup).Select(p => p.Id).ToList();
+            q = q.Where(p => p.VariantGroup == null || first.Contains(p.Id));
+        }
+
         var total = await q.CountAsync();
 
         // Pagination
@@ -79,7 +91,7 @@ public class ProductService : IProductService
 
         return new PagedResponse<ProductResponse>
         {
-            Items = [.. products.Select(MapToResponse)],
+            Items = query.OnePerGroup || query.OnePerCategory ? await WithVariantCountsAsync(products) : [.. products.Select(MapToResponse)],
             Total = total,
             Page = page,
             PageSize = pageSize
@@ -112,12 +124,32 @@ public class ProductService : IProductService
         var product = await _db.Products.Where(p => p.Id == id).Select(p => new { p.CategoryId, p.SubcategoryId, p.VariantGroup }).FirstOrDefaultAsync();
         if (product is null) return [];
 
-        // Products are added in groups, so the nearest ids are the same thing in another colour
-        var related = await WithCategories().Where(p => p.CategoryId == product.CategoryId && p.Id != id && p.Availability != ProductAvailability.OutOfStock
+        // Products are added in groups, so the nearest ids are the most alike
+        var nearest = await _db.Products.Where(p => p.CategoryId == product.CategoryId && p.Id != id && p.Availability != ProductAvailability.OutOfStock
                 && (p.VariantGroup == null || p.VariantGroup != product.VariantGroup)) // variants have their own choice on the page
             .OrderBy(p => p.SubcategoryId == product.SubcategoryId ? 0 : 1).ThenBy(p => Math.Abs(p.Id - id)).ThenBy(p => p.Id)
-            .Take(4).ToListAsync();
-        return [.. related.Select(MapToResponse)];
+            .Select(p => new { p.Id, p.VariantGroup }).ToListAsync();
+        var ids = nearest.DistinctBy(p => p.VariantGroup ?? $"#{p.Id}").Take(4).Select(p => p.Id).ToList();
+        var related = await WithCategories().Where(p => ids.Contains(p.Id)).ToListAsync();
+        return await WithVariantCountsAsync([.. related.OrderBy(p => ids.IndexOf(p.Id))]);
+    }
+
+    /// <summary>For lists where one product stands for all its variants</summary>
+    private async Task<List<ProductResponse>> WithVariantCountsAsync(List<Product> products)
+    {
+        var groups = products.Select(p => p.VariantGroup).OfType<string>().ToList();
+        var variants = (await _db.Products.Where(p => p.VariantGroup != null && groups.Contains(p.VariantGroup))
+            .OrderBy(p => p.Id).Select(p => new { p.VariantGroup, p.Color }).ToListAsync()).ToLookup(p => p.VariantGroup, p => p.Color);
+        return
+        [
+            .. products.Select(p =>
+            {
+                var response = MapToResponse(p);
+                var colors = variants[p.VariantGroup].ToList();
+                if (colors.Count > 1) (response.VariantCount, response.VariantColors) = (colors.Count, [.. colors.OfType<string>().Distinct()]);
+                return response;
+            }),
+        ];
     }
 
     private IQueryable<Product> WithCategories() => _db.Products.AsNoTracking().Include(p => p.Category).Include(p => p.Subcategory);

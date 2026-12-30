@@ -9,6 +9,6 @@ public class ProductVariantResponse
     public string Availability { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
     public bool IsDeleted { get; set; }
-    /// <summary>Only the characteristics that differ inside the group, for example «Напис» and «Колір»</summary>
+    /// <summary>Only the characteristics that differ inside the group, for example «Напис» and «Колір», in the order of choice</summary>
     public Dictionary<string, string> Values { get; set; } = [];
 }

@@ -7,7 +7,8 @@ namespace VypusknykPlus.Application.Services;
 public static class ProductVariants
 {
     // In this order a buyer chooses. Other characteristics only follow these («Для кого» follows «Напис»)
-    private static readonly string[] Choices = ["Напис", "Колір", "Матеріал", "Колір напису", "Розмір"];
+    private static readonly string[] Choices = ["Напис", "Колір", "Матеріал", "Колір напису", "Розмір", "Особливості", "Емблема", "Ширина", "Довжина"];
+    private const string Unknown = "Не вказано"; // without a value there would be nothing to click, and the catalog shows only one of the group
 
     public static List<ProductVariantResponse> Map(IReadOnlyCollection<Product> group, IImageService images)
     {
@@ -17,7 +18,7 @@ public static class ProductVariants
             .. group.OrderBy(p => p.Id).Select(p => new ProductVariantResponse
             {
                 Id = p.Id, Name = p.Name, Color = p.Color, Availability = p.Availability, ImageUrl = images.GetPublicUrl(p.ImageKey), IsDeleted = p.IsDeleted,
-                Values = differ.Where(name => ValueOf(p, name) is not null).ToDictionary(name => name, name => ValueOf(p, name)!),
+                Values = differ.ToDictionary(name => name, name => ValueOf(p, name) ?? Unknown),
             }),
         ];
     }

@@ -30,6 +30,10 @@ public class ProductResponse
     public string Availability { get; set; } = string.Empty;
     /// <summary>What a buyer can switch to, with this product among them. Only for one product, lists do not have them</summary>
     public List<ProductVariantResponse>? Variants { get; set; }
+    /// <summary>How many variants there are with this one. Only in lists where one product stands for all of them</summary>
+    public int? VariantCount { get; set; }
+    /// <summary>Colours of these variants, slugs of <see cref="Services.ProductColors"/></summary>
+    public List<string>? VariantColors { get; set; }
     /// <summary>Whether names can be printed on it</summary>
     public bool TakesNames { get; set; }
 }
