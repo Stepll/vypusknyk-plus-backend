@@ -308,7 +308,10 @@ public partial class OrderService : IOrderService
         var order = await FullOrders()
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
 
-        return order is null ? null : MapToResponse(order);
+        if (order is null) return null;
+        var response = MapToResponse(order);
+        response.Contents = ContentsOf(order);
+        return response;
     }
 
     public async Task<OrderListResponse> GetGuestOrdersAsync(string guestToken)
@@ -392,7 +395,7 @@ public partial class OrderService : IOrderService
         OrderNumber = o.OrderNumber,
         Date = o.CreatedAt,
         Status = o.OrderStatus?.Name ?? string.Empty,
-        Items = o.Items.Select(i => new OrderItemResponse
+        Items = InOrder(o).Select(i => new OrderItemResponse
         {
             Name = i.Name,
             Qty = i.Quantity,

@@ -251,14 +251,14 @@ public class AuthService : IAuthService
         return await ToAuthResponse(user);
     }
 
-    public async Task ChangePasswordAsync(long userId, ChangePasswordRequest request)
+    public async Task<AuthResponse> ChangePasswordAsync(long userId, ChangePasswordRequest request)
     {
         var user = await _db.Users.FindAsync(userId)
             ?? throw new KeyNotFoundException("Користувача не знайдено");
 
         _attempts.AddLogin("password", userId.ToString());
         if (user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
-            throw new UnauthorizedAccessException("Невірний поточний пароль");
+            throw new ArgumentException("Невірний поточний пароль"); // not a 401: the session is fine
 
         _attempts.Reset("password", userId.ToString());
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
@@ -276,6 +276,8 @@ public class AuthService : IAuthService
 
         _logger.LogInformation("User {UserId} changed password, {Count} refresh tokens revoked",
             user.Id, tokens.Count);
+
+        return await ToAuthResponse(user);
     }
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequest request)
@@ -357,6 +359,7 @@ public class AuthService : IAuthService
             IsEmailVerified = user.IsEmailVerified,
             FullName = user.FullName,
             Phone = user.Phone,
+            HasPassword = user.PasswordHash is not null,
             Token = GenerateJwtToken(user),
             RefreshToken = refreshToken
         };

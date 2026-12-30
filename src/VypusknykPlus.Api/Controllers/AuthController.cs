@@ -70,11 +70,10 @@ public class AuthController : ControllerBase
     [Authorize]
     [HttpPut("password")]
     [EnableRateLimiting(RateLimits.Login)]
-    public async Task<ActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    public async Task<ActionResult<AuthResponse>> ChangePassword([FromBody] ChangePasswordRequest request)
     {
         var userId = long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        await _authService.ChangePasswordAsync(userId, request);
-        return NoContent();
+        return Ok(await _authService.ChangePasswordAsync(userId, request));
     }
 
     [HttpGet("verify-email")]

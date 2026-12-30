@@ -39,6 +39,8 @@ public class OrderResponse
     public decimal RequiredPrepayment { get; set; }
     public decimal PaidAmount { get; set; }
     public string? Comment { get; set; }
+    /// <summary>The items as they will be made, with all names. Only on the page of one order: lists do not need them.</summary>
+    public List<CreateOrderItemRequest>? Contents { get; set; }
     /// <summary>Only in the answer to an assistant that has just made a draft: the link for the buyer is /draft/{token}.</summary>
     public string? DraftToken { get; set; }
 }

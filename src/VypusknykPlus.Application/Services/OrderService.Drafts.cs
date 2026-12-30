@@ -101,19 +101,21 @@ public partial class OrderService
         Discount = order.PromotionDiscount + order.PromoCodeDiscount
     };
 
+    private static List<CreateOrderItemRequest> ContentsOf(Order order) => InOrder(order).Select(i => new CreateOrderItemRequest
+    {
+        ProductId = (int?)i.ProductId,
+        Name = i.Name,
+        Qty = i.Quantity,
+        Price = i.Price,
+        NamesData = i.NamesData,
+        RibbonCustomization = i.RibbonCustomization,
+        BadgeCustomization = i.BadgeCustomization,
+        CertificateCustomization = i.CertificateCustomization
+    }).ToList();
+
     private static CreateOrderRequest ToRequest(Order order) => new()
     {
-        Items = InOrder(order).Select(i => new CreateOrderItemRequest
-        {
-            ProductId = (int?)i.ProductId,
-            Name = i.Name,
-            Qty = i.Quantity,
-            Price = i.Price,
-            NamesData = i.NamesData,
-            RibbonCustomization = i.RibbonCustomization,
-            BadgeCustomization = i.BadgeCustomization,
-            CertificateCustomization = i.CertificateCustomization
-        }).ToList(),
+        Items = ContentsOf(order),
         Delivery = new CreateOrderDeliveryRequest
         {
             Method = order.DeliveryMethod?.Slug ?? string.Empty,

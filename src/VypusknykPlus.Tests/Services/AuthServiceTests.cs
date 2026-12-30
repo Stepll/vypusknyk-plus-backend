@@ -232,16 +232,30 @@ public class AuthServiceTests : IDisposable
         }));
         await _db.SaveChangesAsync();
 
-        await _sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
+        var session = await _sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest
         {
             CurrentPassword = currentPassword,
             NewPassword = "NewPassword123!"
         });
 
-        var allRevoked = await _db.RefreshTokens
-            .Where(rt => rt.UserId == user.Id)
-            .AllAsync(rt => rt.IsRevoked);
-        Assert.True(allRevoked);
+        // Only the device where the password was changed stays signed in
+        Assert.Equal(1, await _db.RefreshTokens.CountAsync(rt => rt.UserId == user.Id && !rt.IsRevoked));
+        Assert.NotEmpty((await RefreshAsync(session.RefreshToken)).Token);
+        Assert.True(session.HasPassword);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_NeedsTheCurrentPassword()
+    {
+        var user = CreateUser("wrongpass@test.com", "OldPassword123!");
+        var google = new User { Email = "google@test.com", FullName = "Олена", GoogleId = "g2" };
+        _db.Users.AddRange(user, google);
+        await _db.SaveChangesAsync();
+        Task Change(User u) => _sut.ChangePasswordAsync(u.Id, new ChangePasswordRequest { CurrentPassword = "x", NewPassword = "NewPassword123!" });
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Change(user));
+        await Assert.ThrowsAsync<ArgumentException>(() => Change(google));
+        Assert.Null(google.PasswordHash);
     }
 
     // ── Protection ────────────────────────────────────────────────────────────

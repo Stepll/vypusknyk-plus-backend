@@ -88,7 +88,7 @@ public class AdminAccessTests : IDisposable
     // Everything a customer or a visitor may change. A new endpoint must be added here on purpose or belong to an admin page
     private static readonly string[] OpenToCustomers =
     [
-        "AuthController", "AdminAuthController", "OrdersController", "CartController", "PromotionsController",
+        "AuthController", "AdminAuthController", "AccountController", "OrdersController", "CartController", "PromotionsController",
         "DesignsController", "BadgeDesignsController", "CertificateDesignsController",
         "MetricsController", // only adds one to a counter from a fixed list
     ];

@@ -28,7 +28,7 @@ public class AuditInterceptor : SaveChangesInterceptor
 
     private static readonly HashSet<string> ExcludedFields =
     [
-        "IsDeleted", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt"
+        "IsDeleted", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt", "SavedDelivery"
     ];
 
     private static readonly JsonSerializerOptions JsonOpts = new()

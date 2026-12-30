@@ -1,3 +1,5 @@
+using VypusknykPlus.Application.ValueObjects;
+
 namespace VypusknykPlus.Application.Entities;
 
 public class User : BaseEntity
@@ -11,6 +13,8 @@ public class User : BaseEntity
     public bool IsPhoneVerified { get; set; }
     public string? PasswordHash { get; set; }
     public string? GoogleId { get; set; }
+    /// <summary>Set by the buyer in the account. Null: the checkout takes the delivery of the last order.</summary>
+    public SavedDelivery? SavedDelivery { get; set; }
 
     public ICollection<Order> Orders { get; set; } = [];
     public ICollection<SavedDesign> SavedDesigns { get; set; } = [];
