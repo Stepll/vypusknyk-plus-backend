@@ -27,6 +27,7 @@ public class CartService : ICartService
         {
             var product = await _db.Products.FindAsync(request.ProductId.Value)
                 ?? throw new KeyNotFoundException("Продукт не знайдено");
+            if (product.Availability == ProductAvailability.OutOfStock) throw new ArgumentException("Товару немає в наявності");
             productId = product.Id;
             snapshot = new ProductSnapshot
             {

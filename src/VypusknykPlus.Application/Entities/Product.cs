@@ -19,6 +19,17 @@ public class Product
     public bool PreviewWide { get; set; }
     /// <summary>The part of the main photo for the catalog. Another main photo clears it</summary>
     public PreviewCrop? PreviewCrop { get; set; }
+    /// <summary>The shop's own code of the product</summary>
+    public string? Sku { get; set; }
+    /// <summary>One of ProductAvailability</summary>
+    public string Availability { get; set; } = ProductAvailability.MadeToOrder;
+    /// <summary>Products with the same text here are variants of each other</summary>
+    public string? VariantGroup { get; set; }
+    // One packed piece, for waybills
+    public int? WeightGrams { get; set; }
+    public decimal? PackageLengthCm { get; set; }
+    public decimal? PackageWidthCm { get; set; }
+    public decimal? PackageHeightCm { get; set; }
 
     public ProductCategory Category { get; set; } = null!;
     public ProductSubcategory? Subcategory { get; set; }

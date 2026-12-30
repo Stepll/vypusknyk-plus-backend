@@ -19,6 +19,8 @@ public partial class ProductSheetService
         "Порожня клітинка нічого не змінює. Щоб стерти значення на сайті, напишіть «-».",
         "Зайві колонки й рядки можна видалити, з товарами на сайті нічого не станеться.",
         "Статус «Прихований» — товару не видно на сайті. Так можна підготувати товар заздалегідь.",
+        "Група варіантів: дайте кільком товарам однаковий текст, наприклад «3Д атлас», і на сторінці товару покупець вибере напис і колір.",
+        "Вага й розміри: одна штука з пакуванням. Вони підставляються в накладну Нової Пошти.",
         "Фото: посилання на картинку або назва файлу з комп'ютера, наприклад medal-1.jpg. Кілька фото розділяйте комою. Перше стане головним.",
         "Фото тут лише додаються. Прибрати зайве можна у формі товару.",
         "Зелені колонки — характеристики. Заповнюйте лише те, що знаєте напевно: їх бачать покупець, Google та AI-помічники.",
@@ -73,7 +75,7 @@ public partial class ProductSheetService
             sheet.Cell(1, column).Style.Fill.BackgroundColor = XLColor.FromHtml(column >= firstAttribute ? "#D1FAE5" : "#E0E7FF");
             sheet.Column(column).Width = header switch { Id => 7, "Назва" => 36, "Опис" => 50, Photos => 40, "Ціна" or "Популярний" or "Новинка" => 12, _ => 20 };
             // Excel would turn «10.12» into a date and «007» into 7
-            if (header is not (Id or "Ціна" or "Мін. кількість")) sheet.Column(column).Style.NumberFormat.Format = "@";
+            if (!(header is Id or "Ціна" or "Мін. кількість" || IsPackage(header))) sheet.Column(column).Style.NumberFormat.Format = "@";
 
             string[] values = column >= firstAttribute ? templates.FirstOrDefault(t => t.Name == header)?.Options ?? [] : header switch
             {
@@ -82,6 +84,7 @@ public partial class ProductSheetService
                 "Колір для фільтра" => [.. ProductColors.Names],
                 "Популярний" or "Новинка" => [Yes, No],
                 "Статус" => [Active, Hidden],
+                "Наявність" => [.. ProductAvailability.Labels.Values],
                 _ => [],
             };
             var hint = column >= firstAttribute ? templates.FirstOrDefault(t => t.Name == header)?.Hint : header switch
@@ -89,6 +92,9 @@ public partial class ProductSheetService
                 Id => "Для нового товару лишіть порожнім",
                 "Категорія" => $"Якщо порожньо, буде «{category.Name}»",
                 "Теги" => "Через кому",
+                "Артикул" => "Ваш код товару. У двох товарів не може бути однаковий",
+                "Група варіантів" => "Однаковий текст у кількох товарів — на сайті між ними буде вибір напису й кольору",
+                "Вага, г" => "Одна штука з пакуванням",
                 Photos => "Посилання або назви файлів через кому. Перше фото головне",
                 _ => null,
             };
@@ -106,6 +112,7 @@ public partial class ProductSheetService
                 else if (header == Id) cell.Value = products[i].Id;
                 else if (header == "Ціна") cell.Value = product.Price;
                 else if (header == "Мін. кількість") cell.Value = product.MinOrder;
+                else if (IsPackage(header)) { if (PackageNumber(product.Package!, header) is { } number) cell.Value = number; }
                 else if (header == Photos) SetText(cell, string.Join(",\n", products[i].Images.Select(image => images.GetPublicUrl(image.ImageKey))));
                 else SetText(cell, fields.First(f => f.Name == header).Show(product, categories));
             }
@@ -115,6 +122,16 @@ public partial class ProductSheetService
         sheet.SheetView.Freeze(1, 2);
         sheet.Rows(2, products.Count + 1).Height = 15; // long descriptions and lists of photos would stretch the rows
     }
+
+    private static bool IsPackage(string header) => Fields.Any(f => f.Name == header && f.Property.StartsWith("Package."));
+
+    private static decimal? PackageNumber(ProductPackage package, string header) => header switch
+    {
+        "Вага, г" => package.WeightGrams,
+        "Довжина пакування, см" => package.LengthCm,
+        "Ширина пакування, см" => package.WidthCm,
+        _ => package.HeightCm,
+    };
 
     private static void SetText(IXLCell cell, string text)
     {

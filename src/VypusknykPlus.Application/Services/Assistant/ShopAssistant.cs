@@ -26,11 +26,11 @@ public class ShopAssistant(
     public async Task<object> CatalogAsync(string? search, string? category)
     {
         var settings = await SettingsAsync("catalog_enabled", "Каталог тимчасово недоступний");
-        var all = await db.Products.OrderByDescending(p => p.Popular).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description, p.Attributes }).ToListAsync();
+        var all = await db.Products.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
+            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description, p.Attributes, p.Availability, p.Sku }).ToListAsync();
         var words = (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var found = all.Where(p => string.IsNullOrWhiteSpace(category) || Has(p.Category, category.Trim()))
-            .Where(p => words.All(w => Has(p.Name, w) || Has(p.Description, w) || Has(p.Category, w) || p.Attributes.Any(a => Has(a.Value, w)))).ToList();
+            .Where(p => words.All(w => Has(p.Name, w) || Has(p.Description, w) || Has(p.Category, w) || Has(p.Sku ?? "", w) || p.Attributes.Any(a => Has(a.Value, w)))).ToList();
         var prices = new RibbonPrices(settings);
         // A long list with every description does not fit into a chat
         var brief = found.Count > 20;
@@ -43,6 +43,7 @@ public class ShopAssistant(
             products = found.Take(50).Select(p => new
             {
                 product_id = p.Id, name = p.Name, category = p.Category, color = p.Color, price_uah = p.Price, min_quantity = Math.Max(1, p.MinOrder),
+                availability = ProductAvailability.Labels.GetValueOrDefault(p.Availability),
                 // Names are printed only on ribbons
                 price_with_name_uah = RibbonPrices.TakesNames(p.Category, p.Name, p.Attributes) ? prices.Ready(p.Name, p.Price).Select(t => new { from_quantity = t.From, price = t.Named }) : null,
                 characteristics = !brief && p.Attributes.Count > 0 ? p.Attributes.ToDictionary(a => a.Name, a => a.Value) : null,
@@ -262,7 +263,7 @@ public class ShopAssistant(
         if (ids.Count > 0) Enabled(settings, "catalog_enabled", "Каталог тимчасово недоступний");
         if (ids.Count < items.Count) Enabled(settings, "constructor_enabled", "Конструктор стрічок тимчасово недоступний");
         var products = await db.Products.Where(p => ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.MinOrder, Category = p.Category.Name, p.Attributes }).ToDictionaryAsync(p => p.Id);
+            .Select(p => new { p.Id, p.Name, p.MinOrder, Category = p.Category.Name, p.Attributes, p.Availability }).ToDictionaryAsync(p => p.Id);
         var options = ids.Count < items.Count ? await LoadOptionsAsync() : null;
 
         var lines = new List<CreateOrderItemRequest>();
@@ -273,6 +274,7 @@ public class ShopAssistant(
             if (item.ProductId is { } id)
             {
                 if (!products.TryGetValue(id, out var product)) throw new ArgumentException($"Товару {id} немає. Візьміть product_id з catalog");
+                if (product.Availability == ProductAvailability.OutOfStock) throw new ArgumentException($"«{product.Name}» зараз немає в наявності. Запропонуйте інший товар із catalog");
                 if (!RibbonPrices.TakesNames(product.Category, product.Name, product.Attributes) && (item.Classes?.Any(c => c?.Names?.Count > 0) == true || !string.IsNullOrWhiteSpace(item.School)))
                     throw new ArgumentException($"«{product.Name}»: імена й школу друкуємо лише на стрічках із написом");
                 (line.ProductId, line.Name, minimum) = (checked((int)id), product.Name, Math.Max(1, product.MinOrder));

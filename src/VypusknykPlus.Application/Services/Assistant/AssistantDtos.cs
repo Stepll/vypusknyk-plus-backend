@@ -136,6 +136,32 @@ public class AssistantProduct
     [JsonPropertyName("is_new")]
     public bool? IsNew { get; set; }
 
+    [Description("Артикул: код товару в магазині, у кожного товару свій")]
+    public string? Sku { get; set; }
+
+    [Description("Наявність: «В наявності», «Під замовлення» або «Немає в наявності». Для нового товару без цього поля буде «Під замовлення»")]
+    public string? Availability { get; set; }
+
+    [Description("Група варіантів: у товарів з однаковим текстом тут покупець на сторінці вибирає напис, колір, матеріал. Вони мають відрізнятися цими характеристиками")]
+    [JsonPropertyName("variant_group")]
+    public string? VariantGroup { get; set; }
+
+    [Description("Вага однієї штуки з пакуванням у грамах")]
+    [JsonPropertyName("weight_g")]
+    public int? WeightGrams { get; set; }
+
+    [Description("Довжина пакування однієї штуки в сантиметрах")]
+    [JsonPropertyName("package_length_cm")]
+    public decimal? PackageLengthCm { get; set; }
+
+    [Description("Ширина пакування однієї штуки в сантиметрах")]
+    [JsonPropertyName("package_width_cm")]
+    public decimal? PackageWidthCm { get; set; }
+
+    [Description("Висота пакування однієї штуки в сантиметрах")]
+    [JsonPropertyName("package_height_cm")]
+    public decimal? PackageHeightCm { get; set; }
+
     [Description("Характеристики. Назви беріть з product_fields. Решта збережених характеристик товару не змінюється")]
     public List<AssistantCharacteristic>? Characteristics { get; set; }
 

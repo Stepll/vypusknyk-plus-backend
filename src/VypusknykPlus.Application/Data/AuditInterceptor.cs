@@ -222,6 +222,7 @@ public class AuditInterceptor : SaveChangesInterceptor
     private static string? AuditValue(Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry p, object? value) =>
         p.Metadata.Name == nameof(DeliveryMethod.Settings) && p.EntityEntry.Entity is DeliveryMethod
             ? DeliverySettings.Mask(value?.ToString())
+            : p.Metadata.Name == nameof(Product.Availability) ? ProductAvailability.Labels.GetValueOrDefault(value?.ToString() ?? "", "")
             : value is IEnumerable<object> list ? string.Join("; ", list) : value?.ToString();
 
     private static long GetEntityId(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry)

@@ -6,6 +6,10 @@ public class AdminOrderItemResponse
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    /// <summary>null for what a buyer made in the constructor</summary>
+    public long? ProductId { get; set; }
+    /// <summary>Only in the details of an order</summary>
+    public string? Sku { get; set; }
     public int Quantity { get; set; }
     public decimal Price { get; set; }
     public NamesData? NamesData { get; set; }
@@ -37,6 +41,8 @@ public class AdminOrderResponse
     public AdminRecipientResponse Recipient { get; set; } = new();
     public AdminDeliveryResponse Delivery { get; set; } = new();
     public WaybillResponse? Waybill { get; set; }
+    /// <summary>Only in the details of an order</summary>
+    public ParcelResponse? Parcel { get; set; }
     public string? TrackingNumber { get; set; }
     /// <summary>What must be paid before production; 0 for cash on delivery.</summary>
     public decimal RequiredPrepayment { get; set; }

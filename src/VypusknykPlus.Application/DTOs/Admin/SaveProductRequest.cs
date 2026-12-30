@@ -17,4 +17,10 @@ public class SaveProductRequest
     public bool Popular { get; set; }
     public bool IsNew { get; set; }
     public bool IsDeleted { get; set; }
+    // null leaves the saved value of these as it is, an empty text clears it
+    public string? Sku { get; set; }
+    /// <summary>One of ProductAvailability</summary>
+    public string? Availability { get; set; }
+    public string? VariantGroup { get; set; }
+    public ProductPackage? Package { get; set; }
 }

@@ -25,6 +25,11 @@ public class ProductResponse
     public PreviewCrop? PreviewCrop { get; set; }
     /// <summary>All photos, the main one first. Only for one product, lists do not have them</summary>
     public List<string>? Images { get; set; }
+    public string? Sku { get; set; }
+    /// <summary>in_stock, made_to_order or out_of_stock. The last one can't be ordered</summary>
+    public string Availability { get; set; } = string.Empty;
+    /// <summary>What a buyer can switch to, with this product among them. Only for one product, lists do not have them</summary>
+    public List<ProductVariantResponse>? Variants { get; set; }
     /// <summary>Whether names can be printed on it</summary>
     public bool TakesNames { get; set; }
 }

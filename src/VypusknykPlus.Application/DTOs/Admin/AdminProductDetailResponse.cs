@@ -1,3 +1,4 @@
+using VypusknykPlus.Application.DTOs.Products;
 using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.DTOs.Admin;
@@ -22,6 +23,12 @@ public class AdminProductDetailResponse
     public bool PreviewWide { get; set; }
     public PreviewCrop? PreviewCrop { get; set; }
     public bool IsDeleted { get; set; }
+    public string? Sku { get; set; }
+    public string Availability { get; set; } = string.Empty;
+    public string? VariantGroup { get; set; }
+    /// <summary>All products of the group with this one, empty without a group</summary>
+    public List<ProductVariantResponse> Variants { get; set; } = [];
+    public ProductPackage Package { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<ProductImageResponse> Images { get; set; } = [];

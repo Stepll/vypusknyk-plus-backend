@@ -33,8 +33,10 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
     private static readonly Field[] Fields =
     [
         new("Назва", nameof(SaveProductRequest.Name), (p, _) => OneLine(p.Name), (p, text, _) => p.Name = OneLine(text)),
+        new("Артикул", nameof(SaveProductRequest.Sku), (p, _) => p.Sku ?? "", (p, text, _) => p.Sku = OneLine(text)),
         new("Ціна", nameof(SaveProductRequest.Price), (p, _) => p.Price == 0 ? "" : p.Price.ToString("0.##", Ukrainian), (p, text, _) => p.Price = Number(text)),
         new("Мін. кількість", nameof(SaveProductRequest.MinOrder), (p, _) => p.MinOrder.ToString(), (p, text, _) => p.MinOrder = text == "" ? 1 : Whole(text)),
+        new("Наявність", nameof(SaveProductRequest.Availability), (p, _) => ProductAvailability.Labels.GetValueOrDefault(p.Availability ?? "", ""), (p, text, _) => p.Availability = Availability(text)),
         new("Категорія", nameof(SaveProductRequest.CategoryId), (p, c) => c.Of(p.CategoryId)?.Name ?? "", SetCategory),
         new("Підкатегорія", nameof(SaveProductRequest.SubcategoryId),
             (p, c) => c.Of(p.CategoryId)?.Subcategories.FirstOrDefault(s => s.Id == p.SubcategoryId)?.Name ?? "", SetSubcategory),
@@ -44,6 +46,11 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
             (p, text, _) => p.Tags = [.. text.Split([',', ';', '\n']).Select(OneLine).Where(t => t != "").Distinct(StringComparer.OrdinalIgnoreCase)]),
         new("Популярний", nameof(SaveProductRequest.Popular), (p, _) => p.Popular ? Yes : No, (p, text, _) => p.Popular = Flag(text)),
         new("Новинка", nameof(SaveProductRequest.IsNew), (p, _) => p.IsNew ? Yes : No, (p, text, _) => p.IsNew = Flag(text)),
+        new("Група варіантів", nameof(SaveProductRequest.VariantGroup), (p, _) => p.VariantGroup ?? "", (p, text, _) => p.VariantGroup = OneLine(text)),
+        new("Вага, г", "Package.WeightGrams", (p, _) => p.Package?.WeightGrams?.ToString() ?? "", (p, text, _) => Package(p).WeightGrams = text == "" ? null : Whole(text)),
+        new("Довжина пакування, см", "Package.LengthCm", (p, _) => Size(p.Package?.LengthCm), (p, text, _) => Package(p).LengthCm = Size(text)),
+        new("Ширина пакування, см", "Package.WidthCm", (p, _) => Size(p.Package?.WidthCm), (p, text, _) => Package(p).WidthCm = Size(text)),
+        new("Висота пакування, см", "Package.HeightCm", (p, _) => Size(p.Package?.HeightCm), (p, text, _) => Package(p).HeightCm = Size(text)),
         new("Статус", nameof(SaveProductRequest.IsDeleted), (p, _) => p.IsDeleted ? Hidden : Active, (p, text, _) => p.IsDeleted = IsHidden(text)),
     ];
 
@@ -52,6 +59,7 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
     {
         ["мінімальна кількість"] = "мін. кількість", ["мін. замовлення"] = "мін. кількість", ["мін. замовлення (шт)"] = "мін. кількість",
         ["ціна, грн"] = "ціна", ["ціна (грн)"] = "ціна", ["популярне"] = "популярний", ["фотографії"] = "фото",
+        ["код товару"] = "артикул", ["sku"] = "артикул", ["вага (г)"] = "вага, г", ["вага г"] = "вага, г",
     };
 
     // The older files had numbers next to the names. The names say the same
@@ -70,6 +78,8 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
         var products = await (save ? query : query.AsNoTracking()).OrderBy(p => p.Id).ToListAsync();
         var byName = products.ToLookup(p => Key(p.Name));
         var byId = products.ToDictionary(p => p.Id);
+        var skus = products.Where(p => p.Sku is not null).DistinctBy(p => Key(p.Sku)).ToDictionary(p => Key(p.Sku), p => p.Id);
+        var takenSkus = new HashSet<string>();
 
         var known = new Dictionary<string, string>();
         foreach (var name in categories.All.SelectMany(c => ProductAttributeSets.For(c.Name)).Select(a => a.Name).Concat(products.SelectMany(p => p.Attributes).Select(a => a.Name)))
@@ -134,6 +144,11 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
                 {
                     row.Errors.AddRange(Validator.Validate(next).Errors.Where(e => !wrong.Contains(e.PropertyName)).Select(e => e.ErrorMessage));
                     if (categories.Of(next.CategoryId) is null && !wrong.Contains(nameof(next.CategoryId))) row.Errors.Add("Вкажіть категорію");
+                    if (Key(next.Sku) is var sku and not "" && sku != Key(old.Sku))
+                    {
+                        if (skus.TryGetValue(sku, out var owner) && owner != product?.Id) row.Errors.Add($"Артикул «{next.Sku}» уже має товар з ID {owner}");
+                        else if (!takenSkus.Add(sku)) row.Errors.Add($"Артикул «{next.Sku}» у таблиці вказано двічі");
+                    }
                 }
 
                 row.Photos = NewPhotos(Cell(Photos), product?.Images ?? [], row.Errors);
@@ -232,6 +247,8 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
     {
         Name = p.Name, Description = p.Description, Price = p.Price, MinOrder = p.MinOrder, CategoryId = p.CategoryId, SubcategoryId = p.SubcategoryId,
         Color = p.Color, Tags = p.Tags, Attributes = [.. p.Attributes], Popular = p.Popular, IsNew = p.IsNew, IsDeleted = p.IsDeleted,
+        Sku = p.Sku ?? "", Availability = p.Availability, VariantGroup = p.VariantGroup ?? "",
+        Package = new() { WeightGrams = p.WeightGrams, LengthCm = p.PackageLengthCm, WidthCm = p.PackageWidthCm, HeightCm = p.PackageHeightCm },
     };
 
     /// <summary>A new characteristic goes where it stands in the set of the category: buyers see them in this order</summary>
@@ -305,6 +322,15 @@ public partial class ProductSheetService(AppDbContext db, IImageService images) 
 
     private static int Whole(string text) => Number(text.Replace("шт.", "").Replace("шт", "")) is var number && number % 1 == 0 && number < int.MaxValue
         ? (int)number : throw new ArgumentException($"«{text}» має бути цілим числом");
+
+    private static ProductPackage Package(SaveProductRequest product) => product.Package ??= new();
+    private static string Size(decimal? size) => size?.ToString("0.#", Ukrainian) ?? "";
+    private static decimal? Size(string text) => text == "" ? null
+        : Number(text.Replace("см", "")) is var size && decimal.Round(size, 1) == size ? size : throw new ArgumentException($"«{text}»: після коми може бути одна цифра");
+
+    private static string Availability(string text) => text == "" ? ProductAvailability.MadeToOrder
+        : ProductAvailability.Labels.FirstOrDefault(l => Key(l.Value) == Key(text)).Key
+            ?? throw new ArgumentException($"«{text}» має бути одним із: {string.Join(", ", ProductAvailability.Labels.Values)}");
 
     private static string? Color(string text) => text == "" ? null
         : ProductColors.SlugOf(text) ?? throw new ArgumentException($"немає кольору «{text}». Є: {string.Join(", ", ProductColors.Names)}");

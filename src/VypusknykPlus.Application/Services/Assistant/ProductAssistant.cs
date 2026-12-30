@@ -53,7 +53,7 @@ public class ProductAssistant(AppDbContext db, IProductSheetService sheets, IAdm
 
         var words = ProductSheetService.Key(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var found = (await query.OrderBy(p => p.CategoryId).ThenBy(p => p.Id).ToListAsync())
-            .Where(p => ProductSheetService.Key($"{p.Id} {p.Name} {p.Category?.Name} {p.Subcategory?.Name} {string.Join(' ', p.Tags)}") is var text && words.All(text.Contains)).ToList();
+            .Where(p => ProductSheetService.Key($"{p.Id} {p.Sku} {p.Name} {p.Category?.Name} {p.Subcategory?.Name} {string.Join(' ', p.Tags)}") is var text && words.All(text.Contains)).ToList();
         var full = found.Count <= DetailsUpTo;
         limit = Math.Clamp(limit, 1, 200);
 
@@ -63,7 +63,9 @@ public class ProductAssistant(AppDbContext db, IProductSheetService sheets, IAdm
             products = found.Take(limit).Select(p => new
             {
                 id = p.Id, name = p.Name, price_uah = p.Price, min_quantity = p.MinOrder, category = p.Category?.Name, subcategory = p.Subcategory?.Name,
+                sku = p.Sku, availability = ProductAvailability.Labels.GetValueOrDefault(p.Availability), variant_group = p.VariantGroup,
                 hidden = p.IsDeleted ? true : (bool?)null, not_filled = Empty(p),
+                weight_g = full ? p.WeightGrams : null, package_cm = full ? new[] { p.PackageLengthCm, p.PackageWidthCm, p.PackageHeightCm } is var size && size.Any(s => s is not null) ? size : null : null,
                 description = full ? Text(p.Description) : null, filter_color = full ? Text(ProductColors.NameOf(p.Color)) : null,
                 tags = full && p.Tags.Length > 0 ? p.Tags : null, popular = full && p.Popular ? true : (bool?)null, is_new = full && p.IsNew ? true : (bool?)null,
                 characteristics = full && p.Attributes.Count > 0 ? p.Attributes.Select(a => a.ToString()) : null, photos = p.Images.Count, url = Link(p.Id),
@@ -217,7 +219,8 @@ public class ProductAssistant(AppDbContext db, IProductSheetService sheets, IAdm
             characteristics.Add(values);
         }
 
-        List<string> headers = ["ID", "Назва", "Ціна", "Мін. кількість", "Категорія", "Підкатегорія", "Опис", "Колір для фільтра", "Теги", "Популярний", "Новинка", "Фото", .. names.Values];
+        List<string> headers = ["ID", "Назва", "Ціна", "Мін. кількість", "Категорія", "Підкатегорія", "Опис", "Колір для фільтра", "Теги", "Популярний", "Новинка", "Артикул", "Наявність", "Група варіантів",
+            "Вага, г", "Довжина пакування, см", "Ширина пакування, см", "Висота пакування, см", "Фото", .. names.Values];
         var rows = new List<List<object?>> { headers.ConvertAll(h => (object?)h) };
         for (var i = 0; i < products.Count; i++)
         {
@@ -228,7 +231,8 @@ public class ProductAssistant(AppDbContext db, IProductSheetService sheets, IAdm
             rows.Add(
             [
                 p.Id, p.Name, p.PriceUah, p.MinQuantity, p.Category, p.Subcategory, p.Description, p.FilterColor, p.Tags is null ? null : string.Join(", ", p.Tags),
-                p.Popular, p.IsNew, string.Join("\n", good), .. names.Keys.Select(key => characteristics[i].GetValueOrDefault(key)),
+                p.Popular, p.IsNew, p.Sku, p.Availability, p.VariantGroup, p.WeightGrams, p.PackageLengthCm, p.PackageWidthCm, p.PackageHeightCm,
+                string.Join("\n", good), .. names.Keys.Select(key => characteristics[i].GetValueOrDefault(key)),
             ]);
         }
         return (new("", rows.ConvertAll(r => r.ConvertAll(c => JsonSerializer.SerializeToElement(c)))), notes.ToLookup(n => n.Number, n => n.Text));

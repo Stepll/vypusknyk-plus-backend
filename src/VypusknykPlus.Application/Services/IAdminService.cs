@@ -11,7 +11,7 @@ public interface IAdminService
     Task UpdateOrderStatusAsync(long id, string status, string? adminName = null);
     Task SetTrackingNumberAsync(long id, string? number, string? adminName = null);
 
-    Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null);
+    Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null, string? search = null);
     Task<AdminProductDetailResponse?> GetProductAsync(long id);
     Task<List<ProductAttributeSetResponse>> GetProductAttributeSetsAsync();
     Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request);
@@ -22,6 +22,7 @@ public interface IAdminService
     Task<AdminProductDetailResponse> DeleteProductImageAsync(long productId, long imageId);
     Task<AdminProductDetailResponse> SetPreviewImageAsync(long productId, long imageId);
     Task<AdminProductDetailResponse> SetProductPreviewAsync(long productId, ProductPreviewRequest request);
+    Task<AdminProductDetailResponse> SetProductVariantsAsync(long productId, ProductVariantsRequest request);
 
     Task<PagedResponse<AdminUserResponse>> GetUsersAsync(int page, int pageSize);
     Task<AdminUserDetailResponse?> GetUserAsync(long id);

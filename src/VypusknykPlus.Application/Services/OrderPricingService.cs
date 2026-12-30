@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Orders;
+using VypusknykPlus.Application.Entities;
 using VypusknykPlus.Application.ValueObjects;
 
 namespace VypusknykPlus.Application.Services;
@@ -64,8 +65,9 @@ public class OrderPricingService(AppDbContext db) : IOrderPricingService
     private async Task<(decimal, List<PriceTier>?, string?)> ProductPriceAsync(long productId, bool named, RibbonPrices ribbons)
     {
         var product = await db.Products.Where(p => p.Id == productId)
-            .Select(p => new { p.Name, p.Price, Category = p.Category.Name, p.Attributes }).FirstOrDefaultAsync();
+            .Select(p => new { p.Name, p.Price, Category = p.Category.Name, p.Attributes, p.Availability }).FirstOrDefaultAsync();
         if (product is null) return (0, null, "товар більше недоступний");
+        if (product.Availability == ProductAvailability.OutOfStock) return (0, null, "немає в наявності, приберіть цей товар");
         if (RibbonPrices.TakesNames(product.Category, product.Name, product.Attributes)) return (product.Price, ribbons.Ready(product.Name, product.Price), null);
         return named && product.Category == RibbonPrices.RibbonCategory
             ? (0, null, "на цій стрічці імена не друкуємо, приберіть їх")

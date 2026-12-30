@@ -35,6 +35,15 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             crop => JsonSerializer.Serialize(crop, AttributesJson),
             json => JsonSerializer.Deserialize<PreviewCrop>(json, AttributesJson));
 
+        builder.Property(p => p.Sku).HasMaxLength(40);
+        builder.HasIndex(p => p.Sku).IsUnique();
+        builder.Property(p => p.Availability).IsRequired().HasMaxLength(20).HasDefaultValue(ProductAvailability.MadeToOrder);
+        builder.Property(p => p.VariantGroup).HasMaxLength(100);
+        builder.HasIndex(p => p.VariantGroup);
+        builder.Property(p => p.PackageLengthCm).HasPrecision(5, 1);
+        builder.Property(p => p.PackageWidthCm).HasPrecision(5, 1);
+        builder.Property(p => p.PackageHeightCm).HasPrecision(5, 1);
+
         builder.HasIndex(p => p.CategoryId);
 
         builder.HasData(GetSeedProducts());

@@ -139,7 +139,16 @@ public class AdminService : IAdminService
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id);
 
-        return order is null ? null : MapOrder(order);
+        if (order is null) return null;
+
+        var ids = order.Items.Select(i => i.ProductId).OfType<long>().Distinct().ToList();
+        var products = await _db.Products.IgnoreQueryFilters().AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        Product? ProductOf(long? productId) => productId is { } key ? products.GetValueOrDefault(key) : null;
+
+        var response = MapOrder(order);
+        response.Parcel = ParcelEstimate.Of([.. order.Items.Select(i => (i.Name, ProductOf(i.ProductId), i.Quantity))]);
+        foreach (var item in response.Items) item.Sku = ProductOf(item.ProductId)?.Sku;
+        return response;
     }
 
     public async Task UpdateOrderStatusAsync(long id, string status, string? adminName = null)
@@ -212,7 +221,7 @@ public class AdminService : IAdminService
                 sp => sp.GetRequiredService<ICustomerNotifier>().StatusChangedAsync(id, CustomerNotifier.ShippedStatus));
     }
 
-    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null)
+    public async Task<PagedResponse<AdminProductResponse>> GetProductsAsync(int page, int pageSize, bool? hidden = null, string? search = null)
     {
         var query = _db.Products
             .IgnoreQueryFilters()
@@ -220,6 +229,11 @@ public class AdminService : IAdminService
             .Include(p => p.Subcategory)
             .AsNoTracking();
         if (hidden is { } only) query = query.Where(p => p.IsDeleted == only);
+        foreach (var word in (search ?? "").ToLower().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(10))
+        {
+            long? id = long.TryParse(word, out var number) ? number : null;
+            query = query.Where(p => p.Id == id || p.Name.ToLower().Contains(word) || p.Sku != null && p.Sku.ToLower().Contains(word));
+        }
 
         var total = await query.CountAsync();
         var items = await query
@@ -242,6 +256,9 @@ public class AdminService : IAdminService
                 SubcategoryName = p.Subcategory?.Name,
                 ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
                 IsDeleted = p.IsDeleted,
+                Sku = p.Sku,
+                Availability = p.Availability,
+                VariantGroup = p.VariantGroup,
             }).ToList(),
             Total = total,
             Page = page,
@@ -257,7 +274,7 @@ public class AdminService : IAdminService
             .Include(p => p.Subcategory)
             .Include(p => p.Images.OrderBy(i => i.CreatedAt))
             .FirstOrDefaultAsync(p => p.Id == id);
-        return p is null ? null : MapProductDetail(p);
+        return p is null ? null : await WithVariantsAsync(p);
     }
 
     public async Task<List<ProductAttributeSetResponse>> GetProductAttributeSetsAsync() =>
@@ -267,6 +284,7 @@ public class AdminService : IAdminService
     public async Task<AdminProductDetailResponse> CreateProductAsync(SaveProductRequest request)
     {
         await CheckCategoryAsync(request);
+        await CheckSkuAsync(request, null);
         var product = new Product { CreatedAt = DateTime.UtcNow };
         Apply(product, request);
 
@@ -277,7 +295,7 @@ public class AdminService : IAdminService
         if (product.SubcategoryId.HasValue)
             await _db.Entry(product).Reference(p => p.Subcategory).LoadAsync();
 
-        return MapProductDetail(product);
+        return await WithVariantsAsync(product);
     }
 
     public async Task<AdminProductDetailResponse> UpdateProductAsync(long id, SaveProductRequest request)
@@ -290,6 +308,7 @@ public class AdminService : IAdminService
             ?? throw new KeyNotFoundException($"Продукт {id} не знайдено");
 
         await CheckCategoryAsync(request);
+        await CheckSkuAsync(request, id);
         Apply(product, request);
         await _db.SaveChangesAsync();
 
@@ -297,7 +316,7 @@ public class AdminService : IAdminService
         if (product.SubcategoryId.HasValue)
             await _db.Entry(product).Reference(p => p.Subcategory).LoadAsync();
 
-        return MapProductDetail(product);
+        return await WithVariantsAsync(product);
     }
 
     private async Task CheckCategoryAsync(SaveProductRequest request)
@@ -307,6 +326,16 @@ public class AdminService : IAdminService
         if (request.SubcategoryId is { } id && !await _db.ProductSubcategories.AnyAsync(s => s.Id == id && s.CategoryId == request.CategoryId))
             throw new ArgumentException("Такої підкатегорії в цій категорії немає");
     }
+
+    private async Task CheckSkuAsync(SaveProductRequest request, long? productId)
+    {
+        if (OneLine(request.Sku)?.ToLower() is not { } sku) return;
+        var other = await _db.Products.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.Id != productId && p.Sku != null && p.Sku.ToLower() == sku);
+        if (other is not null) throw new ArgumentException($"Артикул «{other.Sku}» уже має товар «{other.Name}» (ID {other.Id})");
+    }
+
+    private static string? OneLine(string? text) =>
+        string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } clean ? clean : null;
 
     internal static void Apply(Product product, SaveProductRequest request)
     {
@@ -322,6 +351,11 @@ public class AdminService : IAdminService
         product.Popular = request.Popular;
         product.IsNew = request.IsNew;
         product.IsDeleted = request.IsDeleted;
+        if (request.Sku is not null) product.Sku = OneLine(request.Sku);
+        if (request.Availability is not null) product.Availability = request.Availability;
+        if (request.VariantGroup is not null) product.VariantGroup = OneLine(request.VariantGroup);
+        if (request.Package is { } package)
+            (product.WeightGrams, product.PackageLengthCm, product.PackageWidthCm, product.PackageHeightCm) = (package.WeightGrams, package.LengthCm, package.WidthCm, package.HeightCm);
         product.UpdatedAt = DateTime.UtcNow;
     }
 
@@ -466,6 +500,43 @@ public class AdminService : IAdminService
         return await LoadProductDetailAsync(productId);
     }
 
+    public async Task<AdminProductDetailResponse> SetProductVariantsAsync(long productId, ProductVariantsRequest request)
+    {
+        var ids = request.ProductIds.Append(productId).Distinct().ToList();
+        var chosen = await _db.Products.IgnoreQueryFilters().Where(p => ids.Contains(p.Id)).ToListAsync();
+        var product = chosen.Find(p => p.Id == productId) ?? throw new KeyNotFoundException($"Продукт {productId} не знайдено");
+        if (chosen.Count < ids.Count) throw new ArgumentException("Деяких вибраних товарів уже немає. Оновіть сторінку");
+
+        var alone = ids.Count == 1;
+        var group = alone ? null : product.VariantGroup ?? await FreeGroupNameAsync(productId);
+        var former = chosen.Select(p => p.VariantGroup).OfType<string>().Distinct().ToList();
+        var others = await _db.Products.IgnoreQueryFilters().Where(p => p.VariantGroup != null && former.Contains(p.VariantGroup) && !ids.Contains(p.Id)).ToListAsync();
+
+        void Move(Product p, string? to)
+        {
+            if (p.VariantGroup == to) return;
+            p.VariantGroup = to;
+            p.UpdatedAt = DateTime.UtcNow;
+        }
+        foreach (var p in chosen) Move(p, group);
+        // Out go those that are not on the list, and the last one left in a group: it has nothing to choose from
+        foreach (var rest in others.GroupBy(p => p.VariantGroup).ToList())
+            if (rest.Key == group || rest.Count() == 1)
+                foreach (var p in rest) Move(p, null);
+
+        await _db.SaveChangesAsync();
+        return await LoadProductDetailAsync(productId);
+    }
+
+    private async Task<string> FreeGroupNameAsync(long productId)
+    {
+        for (var i = 1; ; i++)
+        {
+            var name = i == 1 ? $"Група {productId}" : $"Група {productId}-{i}";
+            if (!await _db.Products.IgnoreQueryFilters().AnyAsync(p => p.VariantGroup == name)) return name;
+        }
+    }
+
     private async Task<AdminProductDetailResponse> LoadProductDetailAsync(long productId)
     {
         var p = await _db.Products
@@ -474,7 +545,15 @@ public class AdminService : IAdminService
             .Include(p => p.Subcategory)
             .Include(p => p.Images.OrderBy(i => i.CreatedAt))
             .FirstAsync(p => p.Id == productId);
-        return MapProductDetail(p);
+        return await WithVariantsAsync(p);
+    }
+
+    private async Task<AdminProductDetailResponse> WithVariantsAsync(Product product)
+    {
+        var response = MapProductDetail(product);
+        if (product.VariantGroup is not null)
+            response.Variants = ProductVariants.Map(await _db.Products.IgnoreQueryFilters().AsNoTracking().Where(p => p.VariantGroup == product.VariantGroup).ToListAsync(), _imageService);
+        return response;
     }
 
     public async Task<PagedResponse<AdminUserResponse>> GetUsersAsync(int page, int pageSize)
@@ -859,6 +938,10 @@ public class AdminService : IAdminService
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
         PreviewWide = p.PreviewWide,
         PreviewCrop = p.PreviewCrop,
+        Sku = p.Sku,
+        Availability = p.Availability,
+        VariantGroup = p.VariantGroup,
+        Package = new() { WeightGrams = p.WeightGrams, LengthCm = p.PackageLengthCm, WidthCm = p.PackageWidthCm, HeightCm = p.PackageHeightCm },
         IsDeleted = p.IsDeleted,
         CreatedAt = p.CreatedAt,
         UpdatedAt = p.UpdatedAt,
@@ -922,6 +1005,7 @@ public class AdminService : IAdminService
         {
             Id = i.Id,
             Name = i.Name,
+            ProductId = i.ProductId,
             Quantity = i.Quantity,
             Price = i.Price,
             NamesData = i.NamesData,

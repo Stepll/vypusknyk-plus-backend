@@ -42,7 +42,8 @@ public class ProductService : IProductService
         {
             var search = query.Search.ToLower();
             q = q.Where(p => p.Name.ToLower().Contains(search) ||
-                             p.Description.ToLower().Contains(search));
+                             p.Description.ToLower().Contains(search) ||
+                             p.Sku != null && p.Sku.ToLower().Contains(search));
         }
 
         // Sort
@@ -51,7 +52,7 @@ public class ProductService : IProductService
             "price-asc" => q.OrderBy(p => p.Price),
             "price-desc" => q.OrderByDescending(p => p.Price),
             "name-asc" => q.OrderBy(p => p.Name),
-            _ => q.OrderByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
+            _ => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
         };
         q = sorted.ThenBy(p => p.Id); // equal prices must not change places between pages
 
@@ -94,6 +95,11 @@ public class ProductService : IProductService
         var response = MapToResponse(product);
         response.Images = [.. product.Images.OrderByDescending(i => i.ImageKey == product.ImageKey).ThenBy(i => i.CreatedAt).ThenBy(i => i.Id)
             .Select(i => _imageService.GetPublicUrl(i.ImageKey)).OfType<string>()];
+        if (product.VariantGroup is not null)
+        {
+            var group = await _db.Products.AsNoTracking().Where(p => p.VariantGroup == product.VariantGroup).ToListAsync();
+            if (group.Count > 1) response.Variants = ProductVariants.Map(group, _imageService);
+        }
         return response;
     }
 
@@ -103,11 +109,12 @@ public class ProductService : IProductService
 
     public async Task<List<ProductResponse>> GetRelatedAsync(long id)
     {
-        var product = await _db.Products.Where(p => p.Id == id).Select(p => new { p.CategoryId, p.SubcategoryId }).FirstOrDefaultAsync();
+        var product = await _db.Products.Where(p => p.Id == id).Select(p => new { p.CategoryId, p.SubcategoryId, p.VariantGroup }).FirstOrDefaultAsync();
         if (product is null) return [];
 
         // Products are added in groups, so the nearest ids are the same thing in another colour
-        var related = await WithCategories().Where(p => p.CategoryId == product.CategoryId && p.Id != id)
+        var related = await WithCategories().Where(p => p.CategoryId == product.CategoryId && p.Id != id && p.Availability != ProductAvailability.OutOfStock
+                && (p.VariantGroup == null || p.VariantGroup != product.VariantGroup)) // variants have their own choice on the page
             .OrderBy(p => p.SubcategoryId == product.SubcategoryId ? 0 : 1).ThenBy(p => Math.Abs(p.Id - id)).ThenBy(p => p.Id)
             .Take(4).ToListAsync();
         return [.. related.Select(MapToResponse)];
@@ -140,6 +147,8 @@ public class ProductService : IProductService
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
         PreviewWide = p.PreviewWide,
         PreviewCrop = p.PreviewCrop,
+        Sku = p.Sku,
+        Availability = p.Availability,
         TakesNames = RibbonPrices.TakesNames(p.Category.Name, p.Name, p.Attributes)
     };
 }

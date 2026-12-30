@@ -24,9 +24,10 @@ public class AdminProductsController : ControllerBase
     public async Task<ActionResult<PagedResponse<AdminProductResponse>>> GetAll(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
-        [FromQuery] bool? hidden = null)
+        [FromQuery] bool? hidden = null,
+        [FromQuery] string? search = null)
     {
-        return Ok(await _admin.GetProductsAsync(page, pageSize, hidden));
+        return Ok(await _admin.GetProductsAsync(page, pageSize, hidden, search));
     }
 
     [HttpGet("{id:long}")]
@@ -115,6 +116,11 @@ public class AdminProductsController : ControllerBase
     [HttpPut("{id:long}/preview")]
     public async Task<ActionResult<AdminProductDetailResponse>> SetCatalogPreview(long id, [FromBody] ProductPreviewRequest request) =>
         Ok(await _admin.SetProductPreviewAsync(id, request));
+
+    /// <summary>Makes the product and the listed ones variants of each other</summary>
+    [HttpPut("{id:long}/variants")]
+    public async Task<ActionResult<AdminProductDetailResponse>> SetVariants(long id, [FromBody] ProductVariantsRequest request) =>
+        Ok(await _admin.SetProductVariantsAsync(id, request));
 
     [HttpPatch("{id:long}/images/{imageId:long}/preview")]
     public async Task<ActionResult<AdminProductDetailResponse>> SetPreview(long id, long imageId)

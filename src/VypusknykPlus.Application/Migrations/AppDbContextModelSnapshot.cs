@@ -1507,6 +1507,13 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<string>("Availability")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("made_to_order");
+
                     b.Property<long>("CategoryId")
                         .HasColumnType("bigint");
 
@@ -1541,6 +1548,18 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("character varying(200)")
                         .UseCollation("uk-x-icu");
 
+                    b.Property<decimal?>("PackageHeightCm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<decimal?>("PackageLengthCm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<decimal?>("PackageWidthCm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
                     b.Property<bool>("Popular")
                         .HasColumnType("boolean");
 
@@ -1554,6 +1573,10 @@ namespace VypusknykPlus.Application.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<string>("Sku")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<long?>("SubcategoryId")
                         .HasColumnType("bigint");
 
@@ -1564,11 +1587,23 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("VariantGroup")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("WeightGrams")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("Sku")
+                        .IsUnique();
+
                     b.HasIndex("SubcategoryId");
+
+                    b.HasIndex("VariantGroup");
 
                     b.ToTable("Products");
 
@@ -1577,6 +1612,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 1L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "coral",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1595,6 +1631,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 2L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "blue-yellow",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1613,6 +1650,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 3L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "gold",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1631,6 +1669,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 4L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "white",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1649,6 +1688,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 5L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "red",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1667,6 +1707,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 6L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "purple",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1685,6 +1726,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 7L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Металева медаль на стрічці з гравіюванням імені та року. Діаметр 70 мм, колір на вибір.",
@@ -1702,6 +1744,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 8L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Класична шкільна медаль із зображенням книги та факела. Золоте або срібне покриття.",
@@ -1719,6 +1762,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 9L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 2L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Спортивна медаль для олімпіад і змагань. I, II, III місця. Індивідуальна гравіювання.",
@@ -1736,6 +1780,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 10L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 3L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Святкова грамота А4 з іменем, класом та датою. Кольоровий друк на дизайнерському папері.",
@@ -1753,6 +1798,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 11L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 3L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Преміальний диплом на картоні з тисненням і стрічкою. Формат A4.",
@@ -1770,6 +1816,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 12L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 4L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Комплект для класу: стрічки + медаль + грамота для кожного учня. Знижка 15% від окремих цін.",
@@ -1787,6 +1834,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 13L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 4L,
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
                             Description = "Металева зірка-підвіска із гравіюванням на замовлення. Можна прикріпити до стрічки або рюкзака.",
@@ -1804,6 +1852,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 14L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "green",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
@@ -1822,6 +1871,7 @@ namespace VypusknykPlus.Application.Migrations
                         {
                             Id = 15L,
                             Attributes = "[]",
+                            Availability = "made_to_order",
                             CategoryId = 1L,
                             Color = "black",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
