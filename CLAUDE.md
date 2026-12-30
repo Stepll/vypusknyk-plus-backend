@@ -597,7 +597,7 @@ docker logs prod-api-1 --tail 50
 - Docker Compose: api + db (PostgreSQL) + minio
 - **Автоміграції**: `MigrateAsync()` в `Program.cs` при старті
 - Адреси: магазин `https://vypusk.com.ua`, адмінка `https://admin.vypusk.com.ua`, API `https://api.vypusk.com.ua`. Стара адреса API `75.119.152.4.sslip.io` має працювати й далі: на неї ведуть старі посилання на картинки в базі й підключені AI-помічники
-- Nginx: `sites-available/vypusknyk`, спільні правила обох адрес у `snippets/vypusknyk-api.conf`, окремий сертифікат на кожну адресу. Reverse proxy + HTTPS, `client_max_body_size 15m`, `/storage/` → MinIO :9000. Порти 8080, 9000, 9001 відкриті лише для 127.0.0.1, nginx передає `X-Forwarded-For $remote_addr` (за ним рахується ліміт). Вхід на сервер тільки за SSH-ключем, працює fail2ban. Консоль MinIO: `ssh -L 9001:127.0.0.1:9001`. Образ MinIO з Docker Hub прибрали, копія лежить у /root на сервері
+- Nginx: `sites-available/vypusknyk`, спільні правила обох адрес у `snippets/vypusknyk-api.conf`, окремий сертифікат на кожну адресу. Reverse proxy + HTTPS, `client_max_body_size 15m`, `/storage/` → MinIO :9000 (лише читання: `limit_except GET`, API пише в MinIO напряму). Порти 8080, 9000, 9001 відкриті лише для 127.0.0.1, nginx передає `X-Forwarded-For $remote_addr` (за ним рахується ліміт). Вхід на сервер тільки за SSH-ключем, працює fail2ban. Консоль MinIO: `ssh -L 9001:127.0.0.1:9001`. Образ MinIO з Docker Hub прибрали, копія лежить у /root на сервері
 
 **Скинути БД на сервері:**
 ```bash
