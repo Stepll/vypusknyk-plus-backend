@@ -52,6 +52,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Timeout = TimeSpan.FromSeconds(20)).RemoveAllLoggers();
 // No request logging: the check URL contains the buyer's Google token
 builder.Services.AddHttpClient<IGoogleAccounts, GoogleAccounts>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
+builder.Services.AddHttpClient<IHumanCheck, HumanCheck>(c => c.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
 builder.Services.AddHttpClient<IRemoteImages, RemoteImages>(c =>
 {
     c.Timeout = TimeSpan.FromSeconds(30);

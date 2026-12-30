@@ -61,6 +61,9 @@ public static class RateLimits
             ? RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = window })
             : RateLimitPartition.GetNoLimiter(""));
 
+    /// <summary>For people: an IPv4 address without the ::ffff: prefix, an IPv6 one as it is.</summary>
+    public static string? Readable(IPAddress? ip) => (ip is { IsIPv4MappedToIPv6: true } ? ip.MapToIPv4() : ip)?.ToString();
+
     /// <summary>
     /// Null when the buyer's address is unknown (the proxy did not pass it on): one limit for everybody would close the shop.
     /// IPv6 is limited by /64, one customer owns that many addresses.

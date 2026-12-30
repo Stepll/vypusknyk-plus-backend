@@ -76,6 +76,7 @@ services:
       Admin__Email: ${ADMIN_EMAIL:-}
       Admin__Password: ${ADMIN_PASSWORD:-}
       Google__ClientId: ${GOOGLE_CLIENT_ID:-938316369992-f5p5bbhmtjon3iu9lck6r271qahpm8p5.apps.googleusercontent.com}  # public, the shop page has it too
+      Turnstile__SecretKey: ${TURNSTILE_SECRET_KEY:-}   # empty: sign-in works without the robot check
     depends_on:
       db:
         condition: service_healthy

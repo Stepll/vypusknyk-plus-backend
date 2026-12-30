@@ -21,7 +21,7 @@ public class AdminAuthController : ControllerBase
     public async Task<ActionResult<AdminAuthResponse>> Login([FromBody] AdminLoginRequest request)
     {
         var response = await _auth.LoginAsync(request,
-            new AdminClient(HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString(), Request.Headers.UserAgent.ToString()));
+            new AdminClient(RateLimits.Readable(HttpContext.Connection.RemoteIpAddress), Request.Headers.UserAgent.ToString()));
         return Ok(response);
     }
 
