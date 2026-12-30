@@ -66,9 +66,9 @@ public class ProductService : IProductService
         {
             var variants = await q.Where(p => p.VariantGroup != null)
                 .Select(p => new { p.Id, p.VariantGroup, p.Price, p.Popular, Out = p.Availability == ProductAvailability.OutOfStock }).ToListAsync();
-            // A list by price shows the price that put the group in its place, any other the popular variant or the first one added
+            // A list by price goes by the price on the card, the lowest of the group. Any other shows the popular variant or the first one added
             var first = variants.OrderBy(p => p.Out)
-                .ThenBy(p => query.Sort?.ToLower() switch { "price-asc" => p.Price, "price-desc" => -p.Price, _ => 0 })
+                .ThenBy(p => query.Sort?.ToLower() is "price-asc" or "price-desc" ? p.Price : 0)
                 .ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
                 .DistinctBy(p => p.VariantGroup).Select(p => p.Id).ToList();
             q = q.Where(p => p.VariantGroup == null || first.Contains(p.Id));
@@ -138,15 +138,20 @@ public class ProductService : IProductService
     private async Task<List<ProductResponse>> WithVariantCountsAsync(List<Product> products)
     {
         var groups = products.Select(p => p.VariantGroup).OfType<string>().ToList();
-        var variants = (await _db.Products.Where(p => p.VariantGroup != null && groups.Contains(p.VariantGroup))
-            .OrderBy(p => p.Id).Select(p => new { p.VariantGroup, p.Color }).ToListAsync()).ToLookup(p => p.VariantGroup, p => p.Color);
+        var variants = (await _db.Products.AsNoTracking().Where(p => p.VariantGroup != null && groups.Contains(p.VariantGroup))
+            .OrderBy(p => p.Id).ToListAsync()).ToLookup(p => p.VariantGroup);
         return
         [
             .. products.Select(p =>
             {
                 var response = MapToResponse(p);
-                var colors = variants[p.VariantGroup].ToList();
-                if (colors.Count > 1) (response.VariantCount, response.VariantColors) = (colors.Count, [.. colors.OfType<string>().Distinct()]);
+                var group = variants[p.VariantGroup].ToList();
+                if (group.Count < 2) return response;
+
+                response.VariantCount = group.Count;
+                response.VariantColors = ProductVariants.ChosenByColor(group) ? [.. group.Select(v => v.Color).OfType<string>().Distinct()] : [];
+                var inStock = group.Where(v => v.Availability != ProductAvailability.OutOfStock).ToList();
+                response.VariantPriceFrom = (inStock.Count > 0 ? inStock : group).Min(v => v.Price);
                 return response;
             }),
         ];

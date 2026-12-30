@@ -32,8 +32,10 @@ public class ProductResponse
     public List<ProductVariantResponse>? Variants { get; set; }
     /// <summary>How many variants there are with this one. Only in lists where one product stands for all of them</summary>
     public int? VariantCount { get; set; }
-    /// <summary>Colours of these variants, slugs of <see cref="Services.ProductColors"/></summary>
+    /// <summary>Colours of these variants, slugs of <see cref="Services.ProductColors"/>. Empty when a buyer chooses not the colour but a picture</summary>
     public List<string>? VariantColors { get; set; }
+    /// <summary>The lowest price among these variants, without those out of stock</summary>
+    public decimal? VariantPriceFrom { get; set; }
     /// <summary>Whether names can be printed on it</summary>
     public bool TakesNames { get; set; }
 }

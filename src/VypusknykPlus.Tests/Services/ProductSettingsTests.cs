@@ -87,7 +87,7 @@ public class ProductSettingsTests
     [InlineData("", "1 4 5")]
     [InlineData("popular", "1 4 5")]
     [InlineData("price-asc", "3 4 5")]
-    [InlineData("price-desc", "2 4 5")]
+    [InlineData("price-desc", "3 4 5")]
     public async Task Catalog_ShowsOneVariantOfAGroup(string sort, string expected)
     {
         await Variants(1, 2, 3);
@@ -97,7 +97,7 @@ public class ProductSettingsTests
         var list = await Shop().GetAllAsync(new() { OnePerGroup = true, Sort = sort });
         Assert.Equal((expected, 3), (Sorted(list), list.Total));
         var shown = list.Items.Single(p => p.VariantCount is not null);
-        Assert.Equal((3, "blue white"), (shown.VariantCount, string.Join(' ', shown.VariantColors!)));
+        Assert.Equal((3, "blue white", 50), (shown.VariantCount, string.Join(' ', shown.VariantColors!), shown.VariantPriceFrom));
 
         // The site map and the text for AI need every page
         Assert.Equal("1 2 3 4 5", Sorted(await Shop().GetAllAsync(new() { Sort = sort })));
@@ -129,6 +129,34 @@ public class ProductSettingsTests
     {
         await Variants(1, 2, 3);
         Assert.Equal([3, 5], (await Shop().GetRelatedAsync(4)).Select(p => p.Id));
+    }
+
+    [Fact]
+    public async Task PictureIsChosenBeforeTheColorOfItsBackground()
+    {
+        await Variants(1, 3, 5);
+        foreach (var (id, picture, color) in new[] { (1, "Глобус", "blue"), (3, "Ранець", "white"), (5, "Ранець", "white") })
+            Change(id, p => (p.Color, p.Attributes) = (color, [new("Колір", id == 1 ? "Синій" : "Білий"), new("Зображення", picture), new("Діаметр", $"{id} см")]));
+        async Task<ProductResponse> Card() => (await Shop().GetAllAsync(new() { OnePerGroup = true })).Items.Single(p => p.VariantCount is not null);
+
+        Assert.Equal(["Зображення", "Колір", "Діаметр"], (await Shop().GetByIdAsync(1))!.Variants![0].Values.Keys);
+        Assert.Empty((await Card()).VariantColors!); // the picture already decides the colour
+
+        Change(5, p => (p.Color, p.Attributes) = ("red", [new("Колір", "Червоний"), new("Зображення", "Ранець")]));
+        Assert.Equal(["blue", "white", "red"], (await Card()).VariantColors!);
+    }
+
+    [Fact]
+    public async Task LowestPrice_IsOfWhatCanBeOrdered()
+    {
+        await Variants(1, 2, 3);
+        Change(2, p => (p.Price, p.Availability) = (20, ProductAvailability.OutOfStock));
+        Change(3, p => p.Price = 40);
+        async Task<decimal?> From() => (await Shop().GetAllAsync(new() { OnePerGroup = true })).Items.Single(p => p.VariantCount is not null).VariantPriceFrom;
+
+        Assert.Equal(40, await From());
+        foreach (var id in new[] { 1, 3 }) Change(id, p => p.Availability = ProductAvailability.OutOfStock);
+        Assert.Equal(20, await From());
     }
 
     private static string Sorted(PagedResponse<ProductResponse> list) => string.Join(' ', list.Items.Select(p => p.Id).Order());
