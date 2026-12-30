@@ -104,6 +104,26 @@ public class ProductSettingsTests
     }
 
     [Fact]
+    public async Task Catalog_GoesByCategoriesThenByVariants()
+    {
+        using (var db = Db())
+        {
+            db.ProductCategories.AddRange(new ProductCategory { Id = 2, Name = "Грамоти", Order = 4 }, new ProductCategory { Id = 3, Name = "Значки", Order = 2 });
+            db.Products.AddRange(
+                new Product { Id = 6, Name = "Грамота", CategoryId = 2, Popular = true },
+                new Product { Id = 7, Name = "Значок", CategoryId = 3 });
+            db.SaveChanges();
+        }
+        await Variants(3, 4, 5);
+        Change(1, p => p.Popular = true);
+        async Task<string> Shown() => string.Join(' ', (await Shop().GetAllAsync(new() { OnePerGroup = true })).Items.Select(p => p.Id));
+
+        Assert.Equal("3 1 2 7 6", await Shown());
+        Change(2, p => p.Availability = ProductAvailability.OutOfStock);
+        Assert.Equal("3 1 7 6 2", await Shown());
+    }
+
+    [Fact]
     public async Task Catalog_ShowsTheVariantThatFitsTheFilter()
     {
         await Variants(1, 2, 3);

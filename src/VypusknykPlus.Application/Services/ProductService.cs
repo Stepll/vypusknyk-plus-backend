@@ -52,7 +52,13 @@ public class ProductService : IProductService
             "price-asc" => q.OrderBy(p => p.Price),
             "price-desc" => q.OrderByDescending(p => p.Price),
             "name-asc" => q.OrderBy(p => p.Name),
-            _ => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
+            // One product of every category: the most popular one
+            _ when query.OnePerCategory => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt),
+            // The catalog goes by the order of categories set in the admin panel, products with the most variants first
+            _ => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock)
+                .ThenBy(p => p.Category.Order).ThenBy(p => p.CategoryId)
+                .ThenByDescending(p => p.VariantGroup == null ? 1 : _db.Products.Count(v => v.VariantGroup == p.VariantGroup))
+                .ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
         };
         q = sorted.ThenBy(p => p.Id); // equal prices must not change places between pages
 
