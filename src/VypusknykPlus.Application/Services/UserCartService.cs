@@ -29,14 +29,26 @@ public class UserCartService(AppDbContext db) : IUserCartService
         if (items.ValueKind != JsonValueKind.Array)
             throw new ArgumentException("Кошик має бути списком товарів");
 
+        var json = items.GetRawText();
         var cart = await db.UserCarts.FindAsync(userId);
         if (cart is null)
         {
-            cart = new UserCart { UserId = userId };
-            db.UserCarts.Add(cart);
+            var added = db.UserCarts.Add(new UserCart { UserId = userId, ItemsJson = json, UpdatedAt = DateTime.UtcNow });
+            try
+            {
+                await db.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException)
+            {
+                // Another request of the same buyer has just created the cart: change that one
+                added.State = EntityState.Detached;
+                cart = await db.UserCarts.FindAsync(userId);
+                if (cart is null) throw;
+            }
         }
 
-        cart.ItemsJson = items.GetRawText();
+        cart.ItemsJson = json;
         cart.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
     }
