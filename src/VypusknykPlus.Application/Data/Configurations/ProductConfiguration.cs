@@ -31,6 +31,10 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(p => p.ImageKey).HasMaxLength(500).IsRequired(false);
 
+        builder.Property(p => p.PreviewCrop).HasColumnType("jsonb").HasConversion(
+            crop => JsonSerializer.Serialize(crop, AttributesJson),
+            json => JsonSerializer.Deserialize<PreviewCrop>(json, AttributesJson));
+
         builder.HasIndex(p => p.CategoryId);
 
         builder.HasData(GetSeedProducts());

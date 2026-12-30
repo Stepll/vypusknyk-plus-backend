@@ -1544,6 +1544,12 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<bool>("Popular")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PreviewCrop")
+                        .HasColumnType("jsonb");
+
+                    b.Property<bool>("PreviewWide")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -1580,6 +1586,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Атласна стрічка \"Випускник\"",
                             Popular = true,
+                            PreviewWide = false,
                             Price = 45m,
                             Tags = new[] { "випускний", "атлас", "іменна" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1597,6 +1604,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Стрічка синьо-жовта \"Патріот\"",
                             Popular = true,
+                            PreviewWide = false,
                             Price = 50m,
                             Tags = new[] { "випускний", "патріотична", "двоколірна" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1614,6 +1622,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 5,
                             Name = "Стрічка \"Золотий випускник\"",
                             Popular = true,
+                            PreviewWide = false,
                             Price = 65m,
                             Tags = new[] { "відмінник", "золото", "преміум" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1631,6 +1640,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Стрічка біла \"Класика\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 40m,
                             Tags = new[] { "класика", "біла", "елегантна" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1648,6 +1658,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Стрічка червона \"Переможець\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 48m,
                             Tags = new[] { "олімпіада", "перемога", "конкурс" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1665,6 +1676,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Стрічка фіолетова \"Творчість\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 48m,
                             Tags = new[] { "творчість", "фестиваль", "мистецтво" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1681,6 +1693,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Медаль \"Випускник року\"",
                             Popular = true,
+                            PreviewWide = false,
                             Price = 85m,
                             Tags = new[] { "медаль", "нагорода", "гравіювання" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1697,6 +1710,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Медаль \"За відмінне навчання\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 90m,
                             Tags = new[] { "медаль", "відмінник", "нагорода" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1713,6 +1727,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Медаль \"Переможець олімпіади\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 95m,
                             Tags = new[] { "олімпіада", "змагання", "місце" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1729,6 +1744,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 5,
                             Name = "Грамота \"Випускник\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 25m,
                             Tags = new[] { "грамота", "диплом", "друк" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1745,6 +1761,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Диплом \"З відзнакою\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 35m,
                             Tags = new[] { "диплом", "відзнака", "преміум" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1761,6 +1778,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Набір \"Випускний під ключ\"",
                             Popular = true,
+                            PreviewWide = false,
                             Price = 320m,
                             Tags = new[] { "набір", "комплект", "знижка" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1777,6 +1795,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 1,
                             Name = "Підвіска \"Зірка випускника\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 55m,
                             Tags = new[] { "підвіска", "зірка", "декор" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1794,6 +1813,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 10,
                             Name = "Стрічка зелена \"Еко\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 45m,
                             Tags = new[] { "еко", "зелена", "фестиваль" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -1811,6 +1831,7 @@ namespace VypusknykPlus.Application.Migrations
                             MinOrder = 5,
                             Name = "Стрічка чорна \"Преміум\"",
                             Popular = false,
+                            PreviewWide = false,
                             Price = 70m,
                             Tags = new[] { "чорна", "оксамит", "золото" },
                             UpdatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc)

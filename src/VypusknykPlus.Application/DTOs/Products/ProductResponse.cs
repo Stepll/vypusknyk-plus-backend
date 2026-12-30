@@ -19,6 +19,10 @@ public class ProductResponse
     public string[] Tags { get; set; } = [];
     public List<ProductAttribute> Attributes { get; set; } = [];
     public string? ImageUrl { get; set; }
+    /// <summary>A card for the whole row of the catalog instead of a usual tile</summary>
+    public bool PreviewWide { get; set; }
+    /// <summary>The part of the main photo to show in lists, null is the whole photo</summary>
+    public PreviewCrop? PreviewCrop { get; set; }
     /// <summary>All photos, the main one first. Only for one product, lists do not have them</summary>
     public List<string>? Images { get; set; }
     /// <summary>Whether names can be printed on it</summary>

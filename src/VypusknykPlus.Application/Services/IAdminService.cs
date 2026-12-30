@@ -21,6 +21,7 @@ public interface IAdminService
     Task<AdminProductDetailResponse> UploadProductImageAsync(long productId, Stream stream, string contentType, string? source = null);
     Task<AdminProductDetailResponse> DeleteProductImageAsync(long productId, long imageId);
     Task<AdminProductDetailResponse> SetPreviewImageAsync(long productId, long imageId);
+    Task<AdminProductDetailResponse> SetProductPreviewAsync(long productId, ProductPreviewRequest request);
 
     Task<PagedResponse<AdminUserResponse>> GetUsersAsync(int page, int pageSize);
     Task<AdminUserDetailResponse?> GetUserAsync(long id);

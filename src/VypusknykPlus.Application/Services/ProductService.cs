@@ -138,6 +138,8 @@ public class ProductService : IProductService
         Tags = p.Tags,
         Attributes = p.Attributes,
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
+        PreviewWide = p.PreviewWide,
+        PreviewCrop = p.PreviewCrop,
         TakesNames = RibbonPrices.TakesNames(p.Category.Name, p.Name, p.Attributes)
     };
 }

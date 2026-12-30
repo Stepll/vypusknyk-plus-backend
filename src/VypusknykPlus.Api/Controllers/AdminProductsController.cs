@@ -111,6 +111,11 @@ public class AdminProductsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>The shape of the card in the catalog and the part of the main photo on it</summary>
+    [HttpPut("{id:long}/preview")]
+    public async Task<ActionResult<AdminProductDetailResponse>> SetCatalogPreview(long id, [FromBody] ProductPreviewRequest request) =>
+        Ok(await _admin.SetProductPreviewAsync(id, request));
+
     [HttpPatch("{id:long}/images/{imageId:long}/preview")]
     public async Task<ActionResult<AdminProductDetailResponse>> SetPreview(long id, long imageId)
     {

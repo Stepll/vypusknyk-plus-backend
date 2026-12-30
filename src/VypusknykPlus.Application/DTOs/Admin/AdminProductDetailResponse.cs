@@ -19,6 +19,8 @@ public class AdminProductDetailResponse
     public bool Popular { get; set; }
     public bool IsNew { get; set; }
     public string? ImageUrl { get; set; }
+    public bool PreviewWide { get; set; }
+    public PreviewCrop? PreviewCrop { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

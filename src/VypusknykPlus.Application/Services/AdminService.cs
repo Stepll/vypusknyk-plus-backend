@@ -407,6 +407,7 @@ public class AdminService : IAdminService
 
         if (image.IsPreview)
         {
+            product.PreviewCrop = null;
             var next = product.Images
                 .Where(i => i.Id != imageId)
                 .OrderBy(i => i.CreatedAt)
@@ -442,7 +443,23 @@ public class AdminService : IAdminService
         foreach (var img in product.Images)
             img.IsPreview = img.Id == imageId;
 
+        if (product.ImageKey != target.ImageKey) product.PreviewCrop = null;
         product.ImageKey = target.ImageKey;
+        product.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return await LoadProductDetailAsync(productId);
+    }
+
+    public async Task<AdminProductDetailResponse> SetProductPreviewAsync(long productId, ProductPreviewRequest request)
+    {
+        var product = await _db.Products.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == productId)
+            ?? throw new KeyNotFoundException($"Продукт {productId} не знайдено");
+        if (request.Crop is not null && product.ImageKey is null)
+            throw new ArgumentException("Спочатку додайте фото");
+
+        product.PreviewWide = request.Wide!.Value;
+        product.PreviewCrop = request.Crop;
         product.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
@@ -840,6 +857,8 @@ public class AdminService : IAdminService
         Popular = p.Popular,
         IsNew = p.IsNew,
         ImageUrl = _imageService.GetPublicUrl(p.ImageKey),
+        PreviewWide = p.PreviewWide,
+        PreviewCrop = p.PreviewCrop,
         IsDeleted = p.IsDeleted,
         CreatedAt = p.CreatedAt,
         UpdatedAt = p.UpdatedAt,
