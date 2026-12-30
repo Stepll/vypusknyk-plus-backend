@@ -7,9 +7,10 @@ namespace VypusknykPlus.Application.Services;
 public static class ProductVariants
 {
     // In this order a buyer chooses. Other characteristics only follow these («Для кого» follows «Напис»).
-    // The picture of a badge goes before the colour, which is only the background of that picture
+    // The picture of a badge goes before the colour, which is only the background of that picture.
+    // «Варіант» is a name given by hand: one row of buttons for things that differ in several ways at once
     private static readonly string[] Choices =
-        ["Напис", "Зображення", "Оздоблення", "Колір", "Матеріал", "Колір напису", "Розмір", "Особливості", "Емблема", "Ширина", "Довжина", "Діаметр"];
+        ["Варіант", "Напис", "Зображення", "Оздоблення", "Колір", "Матеріал", "Колір напису", "Розмір", "Особливості", "Емблема", "Ширина", "Довжина", "Діаметр"];
     private const string Color = "Колір";
     private const string Unknown = "Не вказано"; // without a value there would be nothing to click, and the catalog shows only one of the group
 

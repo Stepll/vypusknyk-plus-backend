@@ -147,6 +147,15 @@ public class ProductSettingsTests
     }
 
     [Fact]
+    public async Task NameGivenByHand_IsChosenFirst()
+    {
+        foreach (var (id, name) in new[] { (1, "Звичайний"), (2, "Із гербом"), (3, "На присосці") })
+            Change(id, p => p.Attributes = [.. p.Attributes, new("Варіант", name)]);
+        await Variants(1, 2, 3);
+        Assert.Equal("Варіант", (await Shop().GetByIdAsync(1))!.Variants![0].Values.Keys.First());
+    }
+
+    [Fact]
     public async Task LowestPrice_IsOfWhatCanBeOrdered()
     {
         await Variants(1, 2, 3);

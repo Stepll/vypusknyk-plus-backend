@@ -166,6 +166,7 @@ public static class ProductAttributeSets
         A("Догляд"),
         A("Країна виробництва", "Україна"),
         Hint("Особливості", "Чим цей виріб відрізняється від схожих"),
+        Hint("Варіант", "Назва кнопки, якщо товари однієї групи різняться одразу кількома речами"),
     ];
 
     private static readonly (string Part, AttributeTemplate[] Set)[] ByCategory =
