@@ -597,6 +597,8 @@ docker logs prod-api-1 --tail 50
 - Docker Compose: api + db (PostgreSQL) + minio
 - **Автоміграції**: `MigrateAsync()` в `Program.cs` при старті
 - Адреси: магазин `https://vypusk.com.ua`, адмінка `https://admin.vypusk.com.ua`, API `https://api.vypusk.com.ua`. Стара адреса API `75.119.152.4.sslip.io` має працювати й далі: на неї ведуть старі посилання на картинки в базі й підключені AI-помічники
+- **Cloudflare** (з 30.12.2026): DNS домену `vypusk.com.ua` в акаунті Cloudflare власника, реєстратор HOSTiQ. Через Cloudflare йде лише `api` (Proxied), магазин і адмінка напряму на Vercel (DNS only). Справжню адресу покупця nginx бере з `CF-Connecting-IP` лише від адрес Cloudflare (`snippets/cloudflare-real-ip.conf`, список із cloudflare.com/ips): без цього ліміт запитів рахував би всіх за одного. SSL «Full (strict)». Browser Integrity Check вимкнено, Security Level найнижчий, Bot Fight Mode не вмикати: інакше блокуються AI-помічники на `/mcp`. Адреса sslip.io йде повз Cloudflare
+- **Docker Hub**: сервер входить токеном `vps` (лише читання), тож образ може бути приватним
 - Nginx: `sites-available/vypusknyk`, спільні правила обох адрес у `snippets/vypusknyk-api.conf`, окремий сертифікат на кожну адресу. Reverse proxy + HTTPS, `client_max_body_size 15m`, `/storage/` → MinIO :9000 (лише читання: `limit_except GET`, API пише в MinIO напряму). Порти 8080, 9000, 9001 відкриті лише для 127.0.0.1, nginx передає `X-Forwarded-For $remote_addr` (за ним рахується ліміт). Вхід на сервер тільки за SSH-ключем, працює fail2ban. Консоль MinIO: `ssh -L 9001:127.0.0.1:9001`. Образ MinIO з Docker Hub прибрали, копія лежить у /root на сервері
 
 **Скинути БД на сервері:**
