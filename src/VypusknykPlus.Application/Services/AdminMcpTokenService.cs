@@ -15,7 +15,8 @@ public interface IAdminMcpTokenService
 {
     Task<List<AdminMcpTokenInfo>> ListAsync(long adminId);
     Task<AdminMcpTokenCreated> CreateAsync(long adminId, CreateAdminMcpTokenRequest request);
-    Task RevokeAsync(long adminId, long id);
+    /// <param name="actorId">Who revokes it, when that is not the owner.</param>
+    Task RevokeAsync(long adminId, long id, long? actorId = null);
     /// <summary>Current rights of the owner, or null when the token opens nothing.</summary>
     Task<(AdminAccess Access, string AdminName)?> FindAsync(string? token);
 }
@@ -53,12 +54,12 @@ public class AdminMcpTokenService(AppDbContext db, IAdminAccessService access, I
         return new(row.Id, token);
     }
 
-    public async Task RevokeAsync(long adminId, long id)
+    public async Task RevokeAsync(long adminId, long id, long? actorId = null)
     {
         var row = await db.AdminMcpTokens.FirstOrDefaultAsync(t => t.Id == id && t.AdminId == adminId)
             ?? throw new KeyNotFoundException("Посилання не знайдено");
         db.AdminMcpTokens.Remove(row);
-        await LogAsync(adminId, row.Name, null);
+        await LogAsync(adminId, row.Name, null, actorId);
         await db.SaveChangesAsync();
     }
 
@@ -87,9 +88,9 @@ public class AdminMcpTokenService(AppDbContext db, IAdminAccessService access, I
     private async Task<string> NameAsync(long adminId) =>
         adminId == 0 ? "Super Admin" : await db.Admins.Where(a => a.Id == adminId).Select(a => a.FullName).FirstOrDefaultAsync() ?? "";
 
-    private async Task LogAsync(long adminId, string? before, string? after) => db.AuditLogs.Add(new AuditLog
+    private async Task LogAsync(long adminId, string? before, string? after, long? actorId = null) => db.AuditLogs.Add(new AuditLog
     {
-        AdminId = adminId, AdminName = await NameAsync(adminId), EntityType = nameof(Admin), EntityId = adminId, Action = "Update",
+        AdminId = actorId ?? adminId, AdminName = await NameAsync(actorId ?? adminId), EntityType = nameof(Admin), EntityId = adminId, Action = "Update",
         ChangesJson = JsonSerializer.Serialize(new[] { new { field = "McpToken", old = before, @new = after } }), CreatedAt = DateTime.UtcNow,
     });
 }

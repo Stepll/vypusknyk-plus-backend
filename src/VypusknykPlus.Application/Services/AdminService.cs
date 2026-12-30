@@ -755,12 +755,16 @@ public class AdminService : IAdminService
             FullName = admin.FullName,
             CreatedAt = admin.CreatedAt,
             LastLoginAt = admin.LastLoginAt,
+            IsDeleted = admin.IsDeleted,
             Role = MapRoleInfo(admin.Role),
         };
     }
 
     public async Task<AdminAdminDetailResponse> CreateAdminAsync(CreateAdminRequest request)
     {
+        var lower = request.Email.ToLowerInvariant();
+        if (await _db.Admins.AnyAsync(a => a.Email.ToLower() == lower)) throw new ArgumentException("Адмін із таким email уже є");
+
         var admin = new Entities.Admin
         {
             Email = request.Email,
@@ -832,6 +836,7 @@ public class AdminService : IAdminService
             FullName = admin.FullName,
             CreatedAt = admin.CreatedAt,
             LastLoginAt = admin.LastLoginAt,
+            IsDeleted = admin.IsDeleted,
             Role = MapRoleInfo(role),
         };
     }
@@ -912,10 +917,12 @@ public class AdminService : IAdminService
 
         var total = await query.CountAsync();
         var items = await query
-            .OrderBy(a => a.Id)
+            .OrderBy(a => a.IsDeleted).ThenBy(a => a.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
+        var ids = items.Select(a => a.Id).ToList();
+        var protectedIds = await _db.AdminSecurities.Where(x => ids.Contains(x.AdminId) && x.IsEnabled).Select(x => x.AdminId).ToListAsync();
 
         return new PagedResponse<AdminAdminResponse>
         {
@@ -925,6 +932,9 @@ public class AdminService : IAdminService
                 Email = a.Email,
                 FullName = a.FullName,
                 CreatedAt = a.CreatedAt,
+                LastLoginAt = a.LastLoginAt,
+                IsDeleted = a.IsDeleted,
+                TwoFactorEnabled = protectedIds.Contains(a.Id),
                 Role = MapRoleInfo(a.Role),
             }).ToList(),
             Total = total,

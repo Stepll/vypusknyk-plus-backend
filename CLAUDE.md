@@ -318,6 +318,10 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 | DELETE | /api/v1/admin/admins/{id} | Soft delete |
 | PATCH | /api/v1/admin/admins/{id}/password | Змінити пароль → 204 |
 | PATCH | /api/v1/admin/admins/{id}/role | Змінити роль → AdminAdminDetailResponse |
+| PATCH | /api/v1/admin/admins/{id}/info | Ім'я (своє або SuperAdmin), email (лише SuperAdmin) |
+| GET | /api/v1/admin/admins/{id}/security | Двофакторний вхід, браузери, невдалі входи, посилання AI (SuperAdmin або сам адмін) |
+| GET | /api/v1/admin/admins/{id}/logs | Журнал адміна (?kind=actions, logins, account), право `history` або сам адмін |
+| DELETE | /api/v1/admin/admins/{id}/assistant-tokens/{tokenId} | Відкликати посилання AI → 204 |
 | GET | /api/v1/admin/roles | Список ролей |
 | POST | /api/v1/admin/roles | Створити роль |
 | PUT | /api/v1/admin/roles/{id} | Оновити (SuperAdmin → 400) |

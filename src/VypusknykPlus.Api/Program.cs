@@ -141,6 +141,7 @@ builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IAppSettingsService, AppSettingsService>();
 
 builder.Services.AddScoped<IAdminAccessService, AdminAccessService>();
+builder.Services.AddScoped<IAdminProfileService, AdminProfileService>();
 builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
 builder.Services.AddScoped<IUserCartService, UserCartService>();
 builder.Services.AddSingleton<IBackgroundTaskRunner, BackgroundTaskRunner>();

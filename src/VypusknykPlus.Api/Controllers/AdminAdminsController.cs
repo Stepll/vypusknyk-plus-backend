@@ -17,9 +17,14 @@ public class AdminAdminsController : ControllerBase
     private readonly IAdminService _admin;
     private readonly IAdminAccessService _access;
     private readonly IAdminAuthService _auth;
+    private readonly IAdminProfileService _profile;
+    private readonly IAdminMcpTokenService _tokens;
 
-    public AdminAdminsController(IAdminService admin, IAdminAccessService access, IAdminAuthService auth)
+    public AdminAdminsController(IAdminService admin, IAdminAccessService access, IAdminAuthService auth,
+        IAdminProfileService profile, IAdminMcpTokenService tokens)
     {
+        _profile = profile;
+        _tokens = tokens;
         _auth = auth;
         _admin = admin;
         _access = access;
@@ -32,7 +37,10 @@ public class AdminAdminsController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        return Ok(await _admin.GetAdminsAsync(page, pageSize));
+        var admins = await _admin.GetAdminsAsync(page, pageSize);
+        // Who signs in without the second factor is a hint for an attacker
+        if (!await IsSuperAdminAsync()) foreach (var a in admins.Items) a.TwoFactorEnabled = null;
+        return Ok(admins);
     }
 
     [HttpGet("{id:long}")]
@@ -42,6 +50,37 @@ public class AdminAdminsController : ControllerBase
         var admin = await _admin.GetAdminDetailAsync(id);
         return admin is null ? NotFound() : Ok(admin);
     }
+
+    [HttpGet("{id:long}/security")]
+    [AdminPage("admins", AllowSelf = true)]
+    public async Task<ActionResult<AdminSecurityInfo>> GetSecurity(long id) =>
+        id == CurrentAdminId || await IsSuperAdminAsync() ? Ok(await _profile.GetSecurityAsync(id)) : Forbid();
+
+    // The same data as the change history, so the same right; everybody may see their own
+    [HttpGet("{id:long}/logs")]
+    [AdminPage("history", AllowSelf = true)]
+    public async Task<ActionResult<PagedResponse<AuditLogResponse>>> GetLogs(
+        long id, [FromQuery] string kind = "actions", [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+        Ok(await _profile.GetLogsAsync(id, kind, page, pageSize));
+
+    [HttpPatch("{id:long}/info")]
+    [AdminPage("admins", AllowSelf = true)]
+    public async Task<ActionResult<AdminAdminDetailResponse>> ChangeInfo(long id, [FromBody] PatchAdminInfoRequest request)
+    {
+        await _profile.ChangeInfoAsync(CurrentAdminId, id, request);
+        return Ok(await _admin.GetAdminDetailAsync(id));
+    }
+
+    [HttpDelete("{id:long}/assistant-tokens/{tokenId:long}")]
+    [AdminPage("admins", AllowSelf = true)]
+    public async Task<IActionResult> RevokeToken(long id, long tokenId)
+    {
+        if (id != CurrentAdminId && !await IsSuperAdminAsync()) return Forbid();
+        await _tokens.RevokeAsync(id, tokenId, CurrentAdminId);
+        return NoContent();
+    }
+
+    private async Task<bool> IsSuperAdminAsync() => (await _access.GetAsync(CurrentAdminId))?.IsSuperAdmin ?? false;
 
     [HttpPost]
     public async Task<ActionResult<AdminAdminDetailResponse>> Create([FromBody] CreateAdminRequest request)
