@@ -69,7 +69,7 @@ public partial class OrderService : IOrderService
 
         var order = new Order
         {
-            OrderNumber = GenerateOrderNumber(),
+            OrderNumber = OrderCode.New(),
             StatusId = await _db.OrderStatuses
                 .Where(s => draft ? s.IsDraft : s.Name == AcceptedStatus)
                 .Select(s => s.Id)
@@ -383,11 +383,6 @@ public partial class OrderService : IOrderService
         _db.Users.Add(guest);
         await _db.SaveChangesAsync();
         return guest.Id;
-    }
-
-    private static string GenerateOrderNumber()
-    {
-        return "VIP-" + Guid.NewGuid().ToString("N")[..6].ToUpper();
     }
 
     private static OrderResponse MapToResponse(Order o) => new()

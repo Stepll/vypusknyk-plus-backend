@@ -148,10 +148,10 @@ public class ShopAssistantTests : IDisposable
         foreach (var personal in new[] { "Коваль", "Київ", "501112233" }) Assert.DoesNotContain(personal, answer);
 
         var wrongPhone = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync(order.OrderNumber, "+380509999999"));
-        var wrongNumber = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync("VIP-000000", Phone));
+        var wrongNumber = await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync("0000-0000", Phone));
         Assert.Equal(wrongPhone.Message, wrongNumber.Message);
 
-        for (var n = 0; n < 12; n++) await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync($"VIP-{n}", Phone));
+        for (var n = 0; n < 12; n++) await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.OrderStatusAsync($"1000-00{n:00}", Phone));
         await Assert.ThrowsAsync<TooManyRequestsException>(() => _sut.OrderStatusAsync(order.OrderNumber, Phone));
     }
 

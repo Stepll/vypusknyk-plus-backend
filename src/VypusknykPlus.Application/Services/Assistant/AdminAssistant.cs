@@ -24,7 +24,7 @@ public class AdminAssistant(AppDbContext db, IAdminService admin, IWarehouseServ
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var text = search.Trim().ToLower();
+            var text = OrderCode.Normalize(search).ToLower();
             var digits = new string(text.Where(char.IsDigit).ToArray());
             var phone = digits.Length >= 7 ? digits[^Math.Min(9, digits.Length)..] : null;
             query = query.Where(o => o.OrderNumber.ToLower().Contains(text) || o.Recipient.FullName.ToLower().Contains(text)
@@ -161,9 +161,9 @@ public class AdminAssistant(AppDbContext db, IAdminService admin, IWarehouseServ
 
     private async Task<AdminOrderResponse> LoadAsync(string? number)
     {
-        number = (number ?? "").Trim().TrimStart('№', '#').Trim().ToUpperInvariant();
+        number = OrderCode.Normalize(number);
         var id = await db.Orders.Where(o => o.OrderNumber == number).Select(o => (long?)o.Id).FirstOrDefaultAsync()
-            ?? throw new KeyNotFoundException($"Замовлення «{number}» не знайдено. Номер має вигляд VIP-1A2B3C, знайти його можна через orders");
+            ?? throw new KeyNotFoundException($"Замовлення «{number}» не знайдено. Номер має вигляд 4827-1593, знайти його можна через orders");
         return (await admin.GetOrderAsync(id))!;
     }
 

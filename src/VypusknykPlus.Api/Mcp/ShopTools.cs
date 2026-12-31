@@ -61,6 +61,6 @@ public class ShopTools(ShopAssistant shop, IHttpContextAccessor http)
     [McpServerTool(Name = "order_status", Title = "Стан замовлення", ReadOnly = true, OpenWorld = false)]
     [Description("Стан замовлення, оплата й номер посилки. Потрібні і номер замовлення, і телефон отримувача.")]
     public Task<object> OrderStatus(
-        [Description("Номер замовлення, наприклад VIP-1A2B3C")] string order_number,
+        [Description("Номер замовлення, наприклад 4827-1593")] string order_number,
         [Description("Телефон, вказаний у замовленні")] string phone) => shop.OrderStatusAsync(order_number, phone);
 }

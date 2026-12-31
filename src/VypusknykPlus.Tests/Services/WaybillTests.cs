@@ -285,7 +285,7 @@ public class WaybillTests
         var settings = new Dictionary<string, string> { ["payment_iban"] = "UA00 0000", ["payment_recipient"] = "<b>ФОП" };
         body = EmailService.OrderBody(order with { Requisites = PaymentRequisites.From(settings) });
         Assert.Contains("не сплачуйте", body);
-        Assert.Contains("Оплата замовлення ВП-7", body);
+        Assert.Contains("Оплата за товар, замовлення ВП-7", body);
         Assert.DoesNotContain("<b>ФОП", body);
         settings["payment_iban"] = "UA213223130000026007233566001";
         Assert.DoesNotContain("не сплачуйте", EmailService.OrderBody(order with { Requisites = PaymentRequisites.From(settings) }));

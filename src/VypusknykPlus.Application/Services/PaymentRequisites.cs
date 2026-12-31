@@ -15,6 +15,9 @@ public record PaymentRequisites(string Recipient, string Iban, string TaxId, str
         return iban == "" ? null : new(Get("payment_recipient"), iban, Get("payment_tax_id"), Get("payment_bank"));
     }
 
+    /// <summary>The same words as in PaymentRequisites.tsx of the shop. The number tells whose payment it is.</summary>
+    public static string Purpose(string orderNumber) => $"Оплата за товар, замовлення {orderNumber}";
+
     public string ToHtml(string orderNumber)
     {
         static string Row(string label, string value) =>
@@ -24,7 +27,7 @@ public record PaymentRequisites(string Recipient, string Iban, string TaxId, str
             ? "<p style=\"color: #dc2626;\"><strong>Реквізити тестові, не сплачуйте за ними.</strong> Справжні надішле менеджер.</p>"
             : "";
         return $"""
-            {warning}<p>Реквізити для оплати:{Row("Отримувач", Recipient)}{Row("IBAN", Iban)}{Row("ЄДРПОУ / ІПН", TaxId)}{Row("Банк", Bank)}{Row("Призначення", $"Оплата замовлення {orderNumber}")}</p>
+            {warning}<p>Реквізити для оплати:{Row("Отримувач", Recipient)}{Row("IBAN", Iban)}{Row("ЄДРПОУ / ІПН", TaxId)}{Row("Банк", Bank)}{Row("Призначення", Purpose(orderNumber))}</p>
             """;
     }
 }

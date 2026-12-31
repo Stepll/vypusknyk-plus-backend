@@ -36,7 +36,7 @@ public class AdminTools(AdminAssistant admin, ProductAssistant goods)
     [AdminPage("orders", ReadAlso = ["warehouse"])]
     [McpServerTool(Name = "order_details", Title = "Деталі замовлення", ReadOnly = true, OpenWorld = false)]
     [Description("Усе про одне замовлення: покупець, доставка, позиції з дизайном, оплати, посилка, коментар. Самі імена дає names_for_print.")]
-    public Task<object> OrderDetails([Description("Номер, наприклад VIP-1A2B3C")] string order_number) => admin.OrderAsync(order_number);
+    public Task<object> OrderDetails([Description("Номер, наприклад 4827-1593")] string order_number) => admin.OrderAsync(order_number);
 
     [AdminPage("orders", ReadAlso = ["warehouse"])]
     [McpServerTool(Name = "names_for_print", Title = "Імена для друку", ReadOnly = true, OpenWorld = false)]
@@ -47,7 +47,7 @@ public class AdminTools(AdminAssistant admin, ProductAssistant goods)
     [McpServerTool(Name = "change_order_status", Title = "Змінити статус замовлення", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Змінює статус замовлення. Покупцю може піти лист. Без confirmed лише показує, що зміниться.")]
     public Task<object> ChangeOrderStatus(
-        [Description("Номер, наприклад VIP-1A2B3C")] string order_number,
+        [Description("Номер, наприклад 4827-1593")] string order_number,
         [Description("Назва нового статусу")] string status,
         [Description("true лише після явної згоди користувача на показану зміну")] bool confirmed = false) => admin.ChangeStatusAsync(order_number, status, confirmed);
 

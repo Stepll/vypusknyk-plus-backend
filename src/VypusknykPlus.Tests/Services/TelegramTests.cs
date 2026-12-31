@@ -295,7 +295,7 @@ public class TelegramTests : IDisposable
         await Hello(Other);
         Order Made(long id, long status = 1) => new()
         {
-            Id = id, OrderNumber = $"VIP-{id}", GuestToken = "device", StatusId = status, DeliveryMethodId = 1, PaymentMethodId = 1, Recipient = new() { FullName = "К", Phone = Phone },
+            Id = id, OrderNumber = $"1000-{id:0000}", GuestToken = "device", StatusId = status, DeliveryMethodId = 1, PaymentMethodId = 1, Recipient = new() { FullName = "К", Phone = Phone },
         };
         _db.Orders.AddRange(Made(1), Made(2), Made(3, status: 9));
         await _db.SaveChangesAsync();
@@ -304,13 +304,13 @@ public class TelegramTests : IDisposable
 
         var code = CodeOf((await _accounts.InviteAsync("device", 1)).Url!);
         var shown = await _accounts.LinkAsync(Person, new(code, false));
-        Assert.Equal((false, false, "VIP-1", 1L), (shown.IsAdmin, shown.Done, shown.Name, shown.OrderId));
+        Assert.Equal((false, false, "1000-0001", 1L), (shown.IsAdmin, shown.Done, shown.Name, shown.OrderId));
         Assert.Empty(await _bot.OrdersAsync(Person));
         Assert.True((await _accounts.LinkAsync(Person, new(code, true))).Done);
         await Assert.ThrowsAsync<ArgumentException>(() => _accounts.LinkAsync(Other, new(code, true)));
 
         // Only this order, the others from the same device may be somebody else's
-        Assert.Equal("VIP-1", Assert.Single(await _bot.OrdersAsync(Person)).OrderNumber);
+        Assert.Equal("1000-0001", Assert.Single(await _bot.OrdersAsync(Person)).OrderNumber);
         Assert.Empty(await _bot.OrdersAsync(Other));
         Assert.Equal(new TelegramInvite(true, null), await _accounts.InviteAsync("device", 1));
         Assert.NotNull((await _accounts.InviteAsync("device", 2)).Url);

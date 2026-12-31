@@ -96,7 +96,8 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
 
     public async Task<object> RecordPaymentAsync(string number, BotPaymentRequest request)
     {
-        var id = await db.Orders.Where(o => o.OrderNumber == number.Trim().ToUpper()).Select(o => (long?)o.Id).FirstOrDefaultAsync()
+        number = OrderCode.Normalize(number);
+        var id = await db.Orders.Where(o => o.OrderNumber == number).Select(o => (long?)o.Id).FirstOrDefaultAsync()
             ?? throw new KeyNotFoundException("Замовлення не знайдено");
         var payment = await payments.AddAsync(id, new AddOrderPaymentRequest
         {
@@ -137,7 +138,7 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
         var finished = await db.OrderStatuses.AnyAsync(s => s.Name == order.Status && s.IsFinal);
         var toPay = finished ? 0 : Math.Max(0, order.RequiredPrepayment - order.PaidAmount);
         var found = toPay > 0 ? PaymentRequisites.From(await appSettings.GetPublicAsync()) : null;
-        return new(order, toPay, found is null ? null : new(found.Recipient, found.Iban, found.TaxId, found.Bank, $"Оплата замовлення {order.OrderNumber}", found.IsTest),
+        return new(order, toPay, found is null ? null : new(found.Recipient, found.Iban, found.TaxId, found.Bank, PaymentRequisites.Purpose(order.OrderNumber), found.IsTest),
             BuyerId(account) is null ? null : $"{addresses.Value.FrontendUrl.TrimEnd('/')}/orders/{order.Id}");
     }
 

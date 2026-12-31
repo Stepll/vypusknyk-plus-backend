@@ -30,7 +30,7 @@ public class AccountTests : IDisposable
 
     private static Order Order(long id, string city, int daysAgo) => new()
     {
-        Id = id, UserId = 1, OrderNumber = $"VIP-{id}", StatusId = 1, DeliveryMethodId = 1, PaymentMethodId = 1, CreatedAt = DateTime.UtcNow.AddDays(-daysAgo),
+        Id = id, UserId = 1, OrderNumber = $"1000-{id:0000}", StatusId = 1, DeliveryMethodId = 1, PaymentMethodId = 1, CreatedAt = DateTime.UtcNow.AddDays(-daysAgo),
         Delivery = new() { City = city, Warehouse = "№1", WarehouseRef = "ref" }, Recipient = new() { FullName = "Отримувач", Phone = "+380501112233" },
         Items = [new() { Name = "Стрічка", Quantity = 2, Price = 100, NamesData = new() { School = "Ліцей 1", Groups = [new() { ClassName = "11-А", Names = "Марія\nІван" }] } }],
     };

@@ -33,9 +33,9 @@ public class AdminMcpTests : IDisposable
         _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "НП", Slug = "nova-poshta" });
         _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "50%", Slug = "prepay-50" });
         // 22:30 UTC is already the next day in Kyiv
-        Order(1, "VIP-AAAAAA", 1, new DateTime(2026, 12, 1, 22, 30, 0, DateTimeKind.Utc));
-        Order(2, "VIP-BBBBBB", 1, new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc), paid: 500);
-        Order(3, "VIP-CCCCCC", 9, new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc));
+        Order(1, "1111-1111", 1, new DateTime(2026, 12, 1, 22, 30, 0, DateTimeKind.Utc));
+        Order(2, "2222-2222", 1, new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc), paid: 500);
+        Order(3, "3333-3333", 9, new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc));
         _db.SaveChanges();
 
         var access = new AdminAccessService(_db, new AdminSecrets(Options.Create(new JwtSettings { Key = "k" }), new ConfigurationBuilder().Build()));
@@ -133,7 +133,7 @@ public class AdminMcpTests : IDisposable
         var first = new DateOnly(2026, 12, 1);
         Assert.Equal(0, (await Read(_sut.OrdersAsync(first, first, null, false, null, 9))).GetProperty("found").GetInt32());
         var waiting = await Read(_sut.OrdersAsync(null, null, "прийнято", true, "050 111-22-33", 9));
-        Assert.Equal("VIP-AAAAAA", waiting.GetProperty("orders")[0].GetProperty("number").GetString());
+        Assert.Equal("1111-1111", waiting.GetProperty("orders")[0].GetProperty("number").GetString());
         Assert.Equal(1, waiting.GetProperty("found").GetInt32());
         Assert.Contains("Виробництво", (await Assert.ThrowsAsync<ArgumentException>(() => _sut.OrdersAsync(null, null, "готово", false, null, 9))).Message);
     }
@@ -141,25 +141,25 @@ public class AdminMcpTests : IDisposable
     [Fact]
     public async Task Names_AreGivenAsWritten_WithWarnings()
     {
-        var item = (await Read(_sut.NamesAsync(["vip-aaaaaa"]))).GetProperty("orders")[0].GetProperty("items")[0];
+        var item = (await Read(_sut.NamesAsync(["11111111"]))).GetProperty("orders")[0].GetProperty("items")[0];
         Assert.Equal("Кoваль Олена", item.GetProperty("classes")[0].GetProperty("names")[0].GetString());
         Assert.Equal(1, item.GetProperty("without_name").GetInt32());
         Assert.Contains("Латинські", item.GetProperty("check_before_print").ToString());
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.NamesAsync(["VIP-ZZZZZZ"]));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _sut.NamesAsync(["9999-9999"]));
     }
 
     [Fact]
     public async Task Status_ChangesOnlyAfterConfirmation()
     {
         long Status(long id) => _db.Orders.AsNoTracking().Single(o => o.Id == id).StatusId;
-        var preview = await Read(_sut.ChangeStatusAsync("VIP-AAAAAA", "виробництво", false));
+        var preview = await Read(_sut.ChangeStatusAsync("1111-1111", "виробництво", false));
         Assert.False(preview.GetProperty("done").GetBoolean());
         Assert.Contains("500", preview.GetProperty("warnings").ToString());
         Assert.Equal(1, Status(1));
-        Assert.True((await Read(_sut.ChangeStatusAsync("VIP-AAAAAA", "виробництво", true))).GetProperty("done").GetBoolean());
+        Assert.True((await Read(_sut.ChangeStatusAsync("1111-1111", "виробництво", true))).GetProperty("done").GetBoolean());
         Assert.Equal(2, Status(1));
-        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("VIP-CCCCCC", "Виробництво", true));
-        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("VIP-BBBBBB", "Чернетка від агента", true));
-        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("VIP-BBBBBB", "Прийнято", true));
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("3333-3333", "Виробництво", true));
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("2222-2222", "Чернетка від агента", true));
+        await Assert.ThrowsAsync<ArgumentException>(() => _sut.ChangeStatusAsync("2222-2222", "Прийнято", true));
     }
 }

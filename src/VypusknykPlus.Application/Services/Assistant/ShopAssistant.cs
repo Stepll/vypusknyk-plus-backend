@@ -129,9 +129,9 @@ public class ShopAssistant(
 
     public async Task<object> OrderStatusAsync(string? number, string? phone)
     {
-        number = (number ?? "").Trim().TrimStart('№', '#').Trim().ToUpperInvariant();
+        number = OrderCode.Normalize(number);
         var normalized = PhoneNumber.Normalize(phone);
-        if (number.Length == 0 || normalized is null) throw new ArgumentException("Потрібні номер замовлення (VIP-…) і телефон з нього");
+        if (number.Length == 0 || normalized is null) throw new ArgumentException("Потрібні номер замовлення (8 цифр, наприклад 4827-1593) і телефон з нього");
         // Neither numbers for a known phone nor phones for a known number may be guessed
         if (!attempts.TryAdd("order-status", normalized, 15, TimeSpan.FromMinutes(15)) || !attempts.TryAdd("order-status", number, 15, TimeSpan.FromMinutes(15)))
             throw new TooManyRequestsException();
