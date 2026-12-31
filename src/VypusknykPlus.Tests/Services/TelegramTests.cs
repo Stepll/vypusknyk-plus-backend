@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using Serilog.Events;
+using VypusknykPlus.Api.Controllers;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Auth;
@@ -424,6 +426,22 @@ public class TelegramTests : IDisposable
         var (_, http, handler) = await SignIn(BotAuth.BotAdmin, BotKey, Other.ToString());
         await handler.ChallengeAsync(null);
         Assert.Equal(401, http.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("a-key-of-at-least-thirty-two-characters", " @shop_bot ", "shop_bot")]
+    [InlineData("", "shop_bot", null)]
+    [InlineData("a-key-of-at-least-thirty-two-characters", "", null)]
+    public async Task The_site_gets_the_name_of_the_bot_only_while_it_works(string key, string username, string? expected)
+    {
+        var settings = new Mock<IAppSettingsService>();
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["contact_phone"] = "1" });
+        var controller = new AppSettingsController(settings.Object, Options.Create(new TelegramSettings { BotKey = key, BotUsername = username }));
+
+        var result = Assert.IsType<Dictionary<string, string>>(Assert.IsType<OkObjectResult>((await controller.GetPublic()).Result).Value);
+
+        Assert.Equal("1", result["contact_phone"]);
+        Assert.Equal(expected, result.GetValueOrDefault("telegram_bot"));
     }
 
     [Theory]

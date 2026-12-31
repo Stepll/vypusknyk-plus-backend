@@ -8,5 +8,6 @@ public class TelegramSettings
     public string BotUsername { get; set; } = string.Empty;
 
     public bool IsEnabled => BotKey.Trim().Length >= 32 && BotUsername.Trim().Length > 0;
-    public string Link(string start) => $"https://t.me/{BotUsername.Trim().TrimStart('@')}?start={start}";
+    public string Name => BotUsername.Trim().TrimStart('@');
+    public string Link(string start) => $"https://t.me/{Name}?start={start}";
 }
