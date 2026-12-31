@@ -280,6 +280,43 @@ public class TelegramTests : IDisposable
     }
 
     [Fact]
+    public async Task OrderFromTheSite_CanBeFollowedInTelegram_WithoutAnAccount()
+    {
+        await Hello();
+        await Hello(Other);
+        Order Made(long id, long status = 1) => new()
+        {
+            Id = id, OrderNumber = $"VIP-{id}", GuestToken = "device", StatusId = status, DeliveryMethodId = 1, PaymentMethodId = 1, Recipient = new() { FullName = "К", Phone = Phone },
+        };
+        _db.Orders.AddRange(Made(1), Made(2), Made(3, status: 9));
+        await _db.SaveChangesAsync();
+        foreach (var (token, id) in new[] { ("other", 1L), ("", 1), ("device", 3), ("device", 404) }) // 3 is a draft nobody has confirmed
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => _accounts.InviteAsync(token, id));
+
+        var code = CodeOf((await _accounts.InviteAsync("device", 1)).Url!);
+        var shown = await _accounts.LinkAsync(Person, new(code, false));
+        Assert.Equal((false, false, "VIP-1", 1L), (shown.IsAdmin, shown.Done, shown.Name, shown.OrderId));
+        Assert.Empty(await _bot.OrdersAsync(Person));
+        Assert.True((await _accounts.LinkAsync(Person, new(code, true))).Done);
+        await Assert.ThrowsAsync<ArgumentException>(() => _accounts.LinkAsync(Other, new(code, true)));
+
+        // Only this order, the others from the same device may be somebody else's
+        Assert.Equal("VIP-1", Assert.Single(await _bot.OrdersAsync(Person)).OrderNumber);
+        Assert.Empty(await _bot.OrdersAsync(Other));
+        Assert.Equal(new TelegramInvite(true, null), await _accounts.InviteAsync("device", 1));
+        Assert.NotNull((await _accounts.InviteAsync("device", 2)).Url);
+        foreach (var order in await _db.Orders.ToListAsync()) await _notifier.ToBuyerAsync(order, "shipped", "a");
+        Assert.Equal("order:1:shipped", Assert.Single(await Queue(Person)).Key);
+
+        // An account of the same person takes the order over
+        await LinkBuyer();
+        Assert.Equal(Buyer, (await _db.Orders.FindAsync(1L))!.UserId);
+        Assert.Null((await _db.Orders.FindAsync(2L))!.UserId);
+        _settings.Value.BotKey = "";
+        Assert.Equal(new TelegramInvite(false, null), await _accounts.InviteAsync("device", 2));
+    }
+
+    [Fact]
     public async Task Order_IsRefused_WhenThePriceChanged()
     {
         await Hello();

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.DTOs.Orders;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Application.Services.Telegram;
 
 namespace VypusknykPlus.Api.Controllers;
 
@@ -72,6 +73,13 @@ public class OrdersController : ControllerBase
         var response = await _orderService.GetGuestOrdersAsync(guestToken);
         return Ok(response);
     }
+
+    /// <summary>A link that lets the buyer follow this order in Telegram. The token is the one the order was made with.</summary>
+    [HttpPost("guest/{guestToken}/{id:long}/telegram")]
+    [EnableRateLimiting(RateLimits.Lookup)]
+    [AllowAnonymous]
+    public async Task<ActionResult<TelegramInvite>> InviteToTelegram(string guestToken, long id, [FromServices] TelegramAccounts telegram) =>
+        Ok(await telegram.InviteAsync(guestToken, id));
 
     /// <summary>What an AI assistant has collected, for the buyer to check. The token is a secret from the link.</summary>
     [HttpGet("draft/{token}")]

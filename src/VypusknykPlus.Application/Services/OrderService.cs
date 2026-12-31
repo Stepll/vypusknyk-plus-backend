@@ -314,12 +314,12 @@ public partial class OrderService : IOrderService
         return response;
     }
 
-    public async Task<OrderListResponse> GetGuestOrdersAsync(string guestToken)
+    public async Task<OrderListResponse> GetGuestOrdersAsync(string guestToken, long? telegramId = null)
     {
         if (string.IsNullOrWhiteSpace(guestToken)) return new OrderListResponse();
 
         var orders = await FullOrders().Confirmed(_db)
-            .Where(o => o.GuestToken == guestToken)
+            .Where(o => o.GuestToken == guestToken || telegramId != null && o.TelegramId == telegramId)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
 
@@ -328,20 +328,21 @@ public partial class OrderService : IOrderService
 
     /// <summary>
     /// Moves orders made without an account to the buyer's account. Proof that they are the buyer's own:
-    /// the token kept on the same device, or the same e-mail if the account has confirmed it.
+    /// the token kept on the same device, the Telegram they connected to the order, or the same e-mail if the account has confirmed it.
     /// </summary>
-    public async Task ClaimGuestOrdersAsync(long userId, string? guestToken)
+    public async Task ClaimGuestOrdersAsync(long userId, string? guestToken, long? telegramId = null)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.IsGuest);
         if (user is null) return;
 
         var token = string.IsNullOrWhiteSpace(guestToken) ? null : guestToken;
         var email = user.IsEmailVerified && !string.IsNullOrWhiteSpace(user.Email) ? user.Email.ToLowerInvariant() : null;
-        if (token is null && email is null) return;
+        if (token is null && email is null && telegramId is null) return;
 
         var orders = await _db.Orders.Confirmed(_db)
             .Where(o => o.UserId == null || o.User!.IsGuest)
-            .Where(o => token != null && o.GuestToken == token || email != null && o.Email != null && o.Email.ToLower() == email)
+            .Where(o => token != null && o.GuestToken == token || telegramId != null && o.TelegramId == telegramId
+                || email != null && o.Email != null && o.Email.ToLower() == email)
             .ToListAsync();
 
         foreach (var order in orders)

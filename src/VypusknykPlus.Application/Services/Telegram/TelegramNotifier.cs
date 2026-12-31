@@ -34,7 +34,9 @@ public class TelegramNotifier(AppDbContext db, IAdminAccessService access, IOpti
     {
         if (!settings.Value.IsEnabled) return;
         var buyer = await db.TelegramAccounts.AsNoTracking().Where(a => !a.IsBlocked)
-            .Where(a => order.UserId != null && a.UserId == order.UserId && !a.User!.IsGuest || order.GuestToken != null && a.GuestToken == order.GuestToken)
+            .Where(a => order.UserId != null && a.UserId == order.UserId && !a.User!.IsGuest || order.GuestToken != null && a.GuestToken == order.GuestToken
+                || a.TelegramId == order.TelegramId)
+            .OrderByDescending(a => a.TelegramId == order.TelegramId)
             .Select(a => (long?)a.TelegramId).FirstOrDefaultAsync();
         if (buyer is { } id) await QueueAsync([id], html, [new("Відкрити замовлення", $"o:{order.Id}")], null, $"order:{order.Id}:{kind}");
     }

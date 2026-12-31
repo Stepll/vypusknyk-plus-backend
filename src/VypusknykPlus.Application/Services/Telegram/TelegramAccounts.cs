@@ -17,11 +17,14 @@ public record BotHelloRequest(string? Name, string? Username);
 public record BotRegisterRequest(string? FullName, string? Phone, bool PhoneVerified, string? Email);
 public record BotLinkRequest(string? Code, bool Confirmed);
 /// <summary>Shown before connecting: a link sent by somebody else would connect this Telegram to a stranger's account.</summary>
-public record BotLinkResponse(bool IsAdmin, string Name, string? Email, bool Done);
+/// <param name="OrderId">The link is about this one order, it gives nobody anything else, so there is nothing to ask about.</param>
+public record BotLinkResponse(bool IsAdmin, string Name, string? Email, bool Done, long? OrderId = null);
 
 /// <param name="IsAvailable">False until the bot is set up on the server.</param>
 public record TelegramConnection(bool IsAvailable, bool IsConnected, string? Name = null, string? Username = null);
 public record TelegramLinkResponse(string Url);
+/// <summary>For the page of an order made without an account. Url is null when there is nothing to connect.</summary>
+public record TelegramInvite(bool IsConnected, string? Url);
 public record ConnectAdminTelegramRequest(string? Password);
 
 /// <summary>Who is who: connects people in Telegram with accounts of the shop and with admins.</summary>
@@ -60,7 +63,23 @@ public class TelegramAccounts(AppDbContext db, IAdminAccessService access, IAdmi
         var account = await GetAsync(telegramId);
         var target = (request.Confirmed ? links.Take(request.Code) : links.Peek(request.Code))
             ?? throw new ArgumentException("Посилання вже не діє. Створіть нове на сайті: воно працює 10 хвилин і лише один раз");
-        return target.IsAdmin ? await LinkAdminAsync(account, target.Id, request.Confirmed) : await LinkBuyerAsync(account, target.Id, request.Confirmed);
+        return target.Kind switch
+        {
+            TelegramLinkKind.Admin => await LinkAdminAsync(account, target.Id, request.Confirmed),
+            TelegramLinkKind.Order => await LinkOrderAsync(account, target.Id, request.Confirmed),
+            _ => await LinkBuyerAsync(account, target.Id, request.Confirmed),
+        };
+    }
+
+    private async Task<BotLinkResponse> LinkOrderAsync(TelegramAccount account, long orderId, bool confirmed)
+    {
+        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == orderId) ?? throw new KeyNotFoundException("Замовлення не знайдено");
+        if (confirmed)
+        {
+            order.TelegramId = account.TelegramId;
+            await db.SaveChangesAsync();
+        }
+        return new(false, order.OrderNumber, null, confirmed, order.Id);
     }
 
     private async Task<BotLinkResponse> LinkBuyerAsync(TelegramAccount account, long userId, bool confirmed)
@@ -73,7 +92,7 @@ public class TelegramAccounts(AppDbContext db, IAdminAccessService access, IAdmi
             await MoveChatAsync(account.User, userId);
             account.UserId = userId;
             await db.SaveChangesAsync();
-            await orders.ClaimGuestOrdersAsync(userId, account.GuestToken);
+            await orders.ClaimGuestOrdersAsync(userId, account.GuestToken, account.TelegramId);
         }
         return new(false, user.FullName, Mask(user.Email), confirmed);
     }
@@ -103,7 +122,7 @@ public class TelegramAccounts(AppDbContext db, IAdminAccessService access, IAdmi
         account.UserId = user.Id;
         account.User = user;
         await db.SaveChangesAsync();
-        await orders.ClaimGuestOrdersAsync(user.Id, account.GuestToken);
+        await orders.ClaimGuestOrdersAsync(user.Id, account.GuestToken, account.TelegramId);
         return await ProfileAsync(account);
     }
 
@@ -136,7 +155,19 @@ public class TelegramAccounts(AppDbContext db, IAdminAccessService access, IAdmi
     public async Task<TelegramConnection> BuyerConnectionAsync(long userId) =>
         Connection(await db.TelegramAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId));
 
-    public TelegramLinkResponse CreateBuyerLink(long userId) => Link(new(false, userId));
+    public TelegramLinkResponse CreateBuyerLink(long userId) => Link(new(TelegramLinkKind.Buyer, userId));
+
+    /// <summary>
+    /// For an order made without an account. The token proves that it is their own, like on the page with orders of the device.
+    /// Only this order: others from the same device may be somebody else's, a school computer has many users.
+    /// </summary>
+    public async Task<TelegramInvite> InviteAsync(string guestToken, long orderId)
+    {
+        var order = await db.Orders.AsNoTracking().Confirmed(db).FirstOrDefaultAsync(o => o.Id == orderId && o.GuestToken == guestToken)
+            ?? throw new KeyNotFoundException("Замовлення не знайдено");
+        if (!settings.Value.IsEnabled) return new(false, null);
+        return order.TelegramId is null ? new(false, Link(new(TelegramLinkKind.Order, orderId)).Url) : new(true, null);
+    }
 
     public async Task DisconnectUserAsync(long userId)
     {
@@ -154,7 +185,7 @@ public class TelegramAccounts(AppDbContext db, IAdminAccessService access, IAdmi
     {
         // It works much longer than a session, so an open panel alone must not be enough
         await adminAuth.CheckPasswordAsync(adminId, password);
-        return Link(new(true, adminId));
+        return Link(new(TelegramLinkKind.Admin, adminId));
     }
 
     public async Task DisconnectAdminAsync(long adminId)

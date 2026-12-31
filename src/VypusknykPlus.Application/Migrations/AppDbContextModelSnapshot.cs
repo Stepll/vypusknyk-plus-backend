@@ -1181,6 +1181,9 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<long>("StatusId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("TelegramId")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -1211,6 +1214,8 @@ namespace VypusknykPlus.Application.Migrations
                     b.HasIndex("PromotionId");
 
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("TelegramId");
 
                     b.HasIndex("UserId");
 

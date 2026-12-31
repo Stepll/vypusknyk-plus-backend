@@ -11,6 +11,7 @@ public interface IOrderService
     Task<OrderDraftResponse> ConfirmDraftAsync(string token, ConfirmOrderDraftRequest request, long? accountId);
     Task<OrderListResponse> GetUserOrdersAsync(long userId);
     Task<OrderResponse?> GetByIdAsync(long userId, long orderId);
-    Task<OrderListResponse> GetGuestOrdersAsync(string guestToken);
-    Task ClaimGuestOrdersAsync(long userId, string? guestToken);
+    /// <param name="telegramId">Adds the orders this person in Telegram asked to be told about.</param>
+    Task<OrderListResponse> GetGuestOrdersAsync(string guestToken, long? telegramId = null);
+    Task ClaimGuestOrdersAsync(long userId, string? guestToken, long? telegramId = null);
 }

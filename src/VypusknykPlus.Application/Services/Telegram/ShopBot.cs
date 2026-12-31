@@ -50,10 +50,10 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
 
     public async Task<List<OrderResponse>> OrdersAsync(long telegramId) => await OrdersAsync(await accounts.GetAsync(telegramId));
 
-    // Made in the bot without an account, and everything from the account
+    // Made in the bot without an account, connected one by one on the site, and everything from the account
     private async Task<List<OrderResponse>> OrdersAsync(TelegramAccount account)
     {
-        var found = (await orders.GetGuestOrdersAsync(account.GuestToken)).Items;
+        var found = (await orders.GetGuestOrdersAsync(account.GuestToken, account.TelegramId)).Items;
         if (BuyerId(account) is { } id) found = [.. found, .. (await orders.GetUserOrdersAsync(id)).Items];
         return found.DistinctBy(o => o.Id).OrderByDescending(o => o.Date).ToList();
     }

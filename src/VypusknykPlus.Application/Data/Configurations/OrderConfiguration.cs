@@ -73,6 +73,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasIndex(o => o.UserId);
         builder.HasIndex(o => o.GuestToken);
+        builder.HasIndex(o => o.TelegramId);
         builder.HasIndex(o => o.OrderNumber).IsUnique();
         builder.HasIndex(o => o.DeliveryMethodId);
         builder.HasIndex(o => o.PaymentMethodId);

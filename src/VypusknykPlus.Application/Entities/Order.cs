@@ -34,6 +34,8 @@ public class Order : BaseEntity
 
     public bool IsAnonymous { get; set; }
     public string? GuestToken { get; set; }
+    /// <summary>Who asked to be told about an order made on the site without an account. An account has its own Telegram.</summary>
+    public long? TelegramId { get; set; }
 
     public long? UserId { get; set; }
     public User? User { get; set; }

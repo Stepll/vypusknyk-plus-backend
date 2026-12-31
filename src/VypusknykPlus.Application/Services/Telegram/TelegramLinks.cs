@@ -3,8 +3,9 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace VypusknykPlus.Application.Services.Telegram;
 
-/// <summary>Whom a one-time link connects: a buyer or an admin.</summary>
-public record TelegramLinkTarget(bool IsAdmin, long Id);
+/// <summary>What a one-time link connects: an account of a buyer, an admin or one order made without an account.</summary>
+public enum TelegramLinkKind { Buyer, Admin, Order }
+public record TelegramLinkTarget(TelegramLinkKind Kind, long Id);
 
 /// <summary>One-time codes of the links "connect Telegram". In memory: a restart only means pressing the button again.</summary>
 public class TelegramLinks(IMemoryCache cache)
