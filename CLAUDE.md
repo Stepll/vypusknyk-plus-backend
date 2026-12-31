@@ -236,7 +236,7 @@ src/
         │   # ApplyTemplate: {{variable}} підстановка; OrDefault: fallback якщо шаблон порожній
         │   # System канал: DispatchAsync → INSERT AdminNotifications + SignalR PushToAdminAsync
         │   # Email канал: SendEmailsAsync → SendRawEmailAsync до кожного отримувача
-        │   # Telegram — конфіг зберігається, відправки немає (не реалізовано)
+        │   # Telegram канал: ITelegramNotifier → черга TelegramMessages, надсилає бот; лише під'єднаним адмінам
         │   # Super Admin (id=0): DispatchAsync пропускає DB INSERT, тільки SignalR push
         │   # GetTriggerConfigsAsync, UpdateTriggerConfigAsync, GetMyNotificationsAsync,
         │   # MarkReadAsync, MarkAllReadAsync, GetUnreadCountAsync
