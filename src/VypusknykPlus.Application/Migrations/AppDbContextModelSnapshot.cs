@@ -664,6 +664,18 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("FileKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileType")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -3428,6 +3440,9 @@ namespace VypusknykPlus.Application.Migrations
                     b.Property<string>("Buttons")
                         .HasColumnType("text");
 
+                    b.Property<long?>("ChatMessageId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3651,6 +3666,9 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EmailedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("Progress")

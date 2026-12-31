@@ -113,6 +113,7 @@ builder.Services.AddSingleton<IMinioClient>(sp =>
 // --- Services ---
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IImageService, ImageService>();
+builder.Services.AddScoped<IPrivateFiles, PrivateFiles>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISavedDeliveryService, SavedDeliveryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -139,6 +140,7 @@ builder.Services.AddScoped<IPageContentService, PageContentService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<IPromotionService, PromotionService>();
 builder.Services.AddScoped<ITaskService, TaskService>();
+builder.Services.AddScoped<IRewardNotifier, RewardNotifier>();
 builder.Services.AddScoped<IAppSettingsService, AppSettingsService>();
 
 builder.Services.AddScoped<IAdminAccessService, AdminAccessService>();
@@ -283,6 +285,7 @@ using (var scope = app.Services.CreateScope())
 
         startupLogger.LogInformation("Ensuring MinIO bucket exists...");
         await imageService.EnsureBucketAsync();
+        await scope.ServiceProvider.GetRequiredService<IPrivateFiles>().EnsureBucketAsync();
         startupLogger.LogInformation("MinIO bucket ready");
     }
     catch (Exception ex)

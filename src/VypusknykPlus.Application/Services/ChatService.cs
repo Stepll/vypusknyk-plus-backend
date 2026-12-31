@@ -57,16 +57,21 @@ public class ChatService : IChatService
         return page.Select(MapMessage).ToList();
     }
 
-    public async Task<ChatMessageDto> SaveMessageAsync(long conversationId, ChatSenderType senderType, long senderId, string text)
+    public async Task<ChatMessageDto> SaveMessageAsync(long conversationId, ChatSenderType senderType, long senderId, string text, StoredChatFile? file = null)
     {
+        var conversation = await _db.ChatConversations.FindAsync(conversationId)
+            ?? throw new KeyNotFoundException($"Чат {conversationId} не знайдено");
         var now = DateTime.UtcNow;
-
         var message = new ChatMessage
         {
             ConversationId = conversationId,
             SenderType = senderType,
             SenderId = senderId,
             Text = text,
+            FileKey = file?.Key,
+            FileName = file?.Name,
+            FileSize = file?.Size,
+            FileType = file?.PictureType,
             SentAt = now,
             IsRead = false,
             CreatedAt = now,
@@ -74,15 +79,20 @@ public class ChatService : IChatService
         };
 
         _db.ChatMessages.Add(message);
-
-        var conversation = await _db.ChatConversations.FindAsync(conversationId)
-            ?? throw new KeyNotFoundException($"Чат {conversationId} не знайдено");
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
 
         await _db.SaveChangesAsync();
         return MapMessage(message);
     }
+
+    public async Task<StoredChatFile> GetFileAsync(long conversationId, long messageId) =>
+        await _db.ChatMessages.Where(m => m.Id == messageId && m.ConversationId == conversationId && m.FileKey != null)
+            .Select(m => new StoredChatFile(m.FileKey!, m.FileName!, m.FileSize ?? 0, m.FileType)).FirstOrDefaultAsync()
+        ?? throw new KeyNotFoundException("Файл не знайдено");
+
+    public async Task<long> FilesSizeAsync(long conversationId) =>
+        await _db.ChatMessages.Where(m => m.ConversationId == conversationId).SumAsync(m => m.FileSize) ?? 0;
 
     public async Task MarkMessagesReadAsync(long conversationId, ChatSenderType readBy)
     {
@@ -111,7 +121,8 @@ public class ChatService : IChatService
             UserId = c.UserId,
             UserFullName = c.User.FullName,
             UserEmail = c.User.Email,
-            LastMessage = c.Messages.Where(m => !m.IsDeleted).OrderByDescending(m => m.Id).Select(m => m.Text).FirstOrDefault(),
+            LastMessage = c.Messages.Where(m => !m.IsDeleted).OrderByDescending(m => m.Id)
+                .Select(m => m.Text == "" ? "📎 " + m.FileName : m.Text).FirstOrDefault(),
             LastMessageAt = c.Messages.Where(m => !m.IsDeleted).OrderByDescending(m => m.Id).Select(m => (DateTime?)m.SentAt).FirstOrDefault(),
             UnreadCount = c.Messages.Count(m => m.SenderType == ChatSenderType.User && !m.IsRead && !m.IsDeleted),
             IsClosedByAdmin = c.IsClosedByAdmin,
@@ -124,6 +135,7 @@ public class ChatService : IChatService
         SenderType = m.SenderType.ToString(),
         SenderId = m.SenderId,
         Text = m.Text,
+        File = m.FileKey is null ? null : new(m.FileName!, m.FileSize ?? 0, m.FileType is not null),
         SentAt = m.SentAt,
         IsRead = m.IsRead,
     };

@@ -9,6 +9,8 @@ public class UserTaskProgress
     public User User { get; set; } = null!;
     public decimal Progress { get; set; }
     public DateTime? CompletedAt { get; set; }
+    /// <summary>When the letter about the reward was sent. Null while the address is not confirmed.</summary>
+    public DateTime? EmailedAt { get; set; }
     public long? AwardedCardId { get; set; }
     public UserPromoCodeCard? AwardedCard { get; set; }
 }

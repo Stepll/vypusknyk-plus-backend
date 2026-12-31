@@ -37,6 +37,7 @@ public class TelegramTests : IDisposable
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly Mock<IAdminAuthService> _adminAuth = new();
     private readonly Mock<IChatPush> _push = new();
+    private readonly Dictionary<string, byte[]> _stored = [];
     private readonly Mock<ICurrentAdminProvider> _current = new();
     private readonly Mock<IOrderPaymentService> _payments = new();
     private readonly Dictionary<string, string> _shop = new()
@@ -73,7 +74,15 @@ public class TelegramTests : IDisposable
         _accounts = new(_db, access, _adminAuth.Object, _auth, orders, _links, attempts, _settings, addresses);
         _outbox = new(_db, NullLogger<TelegramOutbox>.Instance);
         var chat = new ChatService(_db);
-        _relay = new(_db, chat, _push.Object, _notifier);
+        var files = new Mock<IPrivateFiles>();
+        files.Setup(f => f.SaveAsync(It.IsAny<string>(), It.IsAny<Stream>(), default)).Returns(async (string key, Stream content, CancellationToken _) =>
+        {
+            var copy = new MemoryStream();
+            await content.CopyToAsync(copy);
+            _stored[key] = copy.ToArray();
+        });
+        files.Setup(f => f.DeleteAsync(It.IsAny<string>(), default)).Callback((string key, CancellationToken _) => _stored.Remove(key)).Returns(Task.CompletedTask);
+        _relay = new(_db, chat, files.Object, _push.Object, _notifier);
         _bot = new(_db, _accounts, assistant, orders, _payments.Object, appSettings, chat, _relay, _notifier, attempts, _current.Object, addresses);
 
         _db.Roles.AddRange(new Role { Id = 2, Name = "Manager", Pages = ["orders", "chats"] }, new Role { Id = 3, Name = "Warehouse", Pages = ["warehouse"] });
@@ -194,7 +203,7 @@ public class TelegramTests : IDisposable
         _settings.Value.BotKey = "short";
         Assert.Throws<ArgumentException>(() => _accounts.CreateBuyerLink(Buyer));
         Assert.False((await _accounts.BuyerConnectionAsync(Buyer)).IsAvailable);
-        Assert.False(await _notifier.ToUserAsync(Buyer, "x"));
+        Assert.False(await _notifier.ToUserAsync(Buyer, "x", []));
         Assert.Equal(0, await _notifier.ToAdminsAsync("orders", "x", []));
         await _notifier.ToBuyerAsync(new Order { Id = 1, UserId = Buyer }, "k", "x");
         Assert.Empty(_db.TelegramMessages);
@@ -364,11 +373,86 @@ public class TelegramTests : IDisposable
         _push.Verify(p => p.MessageAsync(It.IsAny<ChatMessageDto>(), It.IsAny<ChatConversationListItem>()), Times.Exactly(2));
 
         _current.Setup(c => c.GetCurrent()).Returns((Manager, "Олена (через Telegram)"));
-        Assert.Contains("true", JsonSerializer.Serialize(await _bot.AnswerAsync(conversation.Id, "50 грн")));
+        Assert.Contains("true", JsonSerializer.Serialize(await _bot.AnswerAsync(conversation.Id, new("50 грн", null, null))));
         Assert.Contains("50 грн", Assert.Single(await Queue(Person)).Text);
         Assert.All(await _db.ChatMessages.Where(m => m.SenderType == ChatSenderType.User).ToListAsync(), m => Assert.True(m.IsRead));
-        await Assert.ThrowsAsync<ArgumentException>(() => _bot.AnswerAsync(conversation.Id, " "));
+        await Assert.ThrowsAsync<ArgumentException>(() => _bot.AnswerAsync(conversation.Id, new(" ", null, null)));
         await Assert.ThrowsAsync<ArgumentException>(() => _bot.WriteAsync(Person, new(new string('x', 2001), null, null)));
+    }
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    private static ChatUpload File(string? name, byte[]? content = null) => new(new MemoryStream(content ?? Png), name, (content ?? Png).Length);
+
+    [Fact]
+    public async Task ChatFile_FromTheSite_ReachesTelegramOfBothSides()
+    {
+        await LinkBuyer();
+        await LinkAdmin(Manager, Other);
+        var chat = new ChatService(_db);
+        var id = (await chat.GetOrCreateConversationAsync(Buyer)).Id;
+
+        var logo = (await _relay.SendAsync(id, ChatSenderType.User, Buyer, null, File("../лого <1>.PNG"))).Message;
+        Assert.Equal(("", new ChatFileDto("лого <1>.PNG", Png.Length, true)), (logo.Text, logo.File));
+        Assert.Equal("📎 лого <1>.PNG", (await chat.GetConversationSummaryAsync(id)).LastMessage);
+        // The name says "picture", the content does not: only a download
+        var list = await _relay.SendAsync(id, ChatSenderType.Admin, Manager, "Ось список", File("список.jpg", "<html>"u8.ToArray()));
+        Assert.True(list.InTelegram);
+        Assert.False(list.Message.File!.IsPicture);
+
+        var queue = await _outbox.NextAsync(10);
+        Assert.Equal([(Other, "photo", "лого <1>.PNG"), (Person, "document", "список.jpg")], queue.Select(m => (m.TelegramId, m.FileKind!, m.FileName!)));
+        Assert.All(queue, m => Assert.Null(m.FileId));
+        var (conversation, message) = await _outbox.FileAsync(queue[0].Id);
+        var stored = await chat.GetFileAsync(conversation, message);
+        Assert.Equal(Png, _stored[stored.Key]);
+        Assert.Equal(("image/png", ".png"), (stored.PictureType, Path.GetExtension(stored.Key)));
+
+        // Only through its own conversation
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => chat.GetFileAsync(id + 1, message));
+        await _outbox.ReportAsync([new(queue[0].Id, true)]);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _outbox.FileAsync(queue[0].Id));
+    }
+
+    [Fact]
+    public async Task ChatFile_FromTelegram_IsKeptForTheSite()
+    {
+        await LinkAdmin(Manager, Other);
+        await Hello();
+        await _bot.WriteAsync(Person, new("Наш герб", "file-3", "photo"), File("photo.jpg"));
+        var message = Assert.Single(await Queue(Other));
+        Assert.Equal(("file-3", (long?)null), (message.FileId, message.ChatMessageId)); // Telegram has it already
+        var saved = await _db.ChatMessages.SingleAsync();
+        Assert.Equal(("Наш герб", "photo.jpg"), (saved.Text, saved.FileName));
+
+        var made = await Order();
+        await _bot.PaymentProofAsync(Person, made.Order.Id, new("file-4", "document"), File("чек.pdf"));
+        Assert.EndsWith(made.Order.OrderNumber, (await _db.ChatMessages.OrderBy(m => m.Id).LastAsync()).Text);
+
+        _current.Setup(c => c.GetCurrent()).Returns((Manager, "Олена (через Telegram)"));
+        await _bot.AnswerAsync(saved.ConversationId, new(null, "file-5", "photo"), File("макет.jpg"));
+        Assert.Equal("file-5", Assert.Single(await Queue(Person)).FileId);
+        Assert.Equal(3, _stored.Count);
+        // Without the content the buyer would not see it on the site
+        await Assert.ThrowsAsync<ArgumentException>(() => _bot.AnswerAsync(saved.ConversationId, new(null, "file-5", "photo")));
+    }
+
+    [Fact]
+    public async Task ChatFile_HasLimits()
+    {
+        var id = (await new ChatService(_db).GetOrCreateConversationAsync(Buyer)).Id;
+        Task Send(ChatUpload file, string? text = null, long to = 0) => _relay.SendAsync(to == 0 ? id : to, ChatSenderType.User, Buyer, text, file);
+
+        foreach (var name in new[] { null, "", "x", "вірус.exe", "page.html", "a.pdf.js", "fdp\u202Eexe.scr" }) await Assert.ThrowsAsync<ArgumentException>(() => Send(File(name)));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(File("a.pdf", [])));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(new(new MemoryStream(Png), "a.pdf", ChatFile.MaxSize + 1)));
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(File("a.pdf"), new string('x', 2001)));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => Send(File("a.pdf"), to: 404));
+        Assert.Empty(_stored); // nothing is left behind by a refusal
+        await Send(File(new string('н', 300) + ".PDF"));
+        Assert.Equal(new string('н', 120) + ".PDF", (await _db.ChatMessages.SingleAsync()).FileName);
+        (await _db.ChatMessages.SingleAsync()).FileSize = ChatFile.MaxTotal;
+        await _db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => Send(File("a.pdf")));
     }
 
     // ── Queue ──
@@ -396,7 +480,7 @@ public class TelegramTests : IDisposable
     public async Task Outbox_RetriesDropsAndRemembersWhoLeft()
     {
         await LinkBuyer();
-        async Task<TelegramMessage> Next() { await _notifier.ToUserAsync(Buyer, "x"); return await _db.TelegramMessages.OrderBy(m => m.Id).LastAsync(); }
+        async Task<TelegramMessage> Next() { await _notifier.ToUserAsync(Buyer, "x", []); return await _db.TelegramMessages.OrderBy(m => m.Id).LastAsync(); }
 
         var late = await Next();
         await _outbox.ReportAsync([new(late.Id, false, RetryAfter: 30)]);
@@ -414,9 +498,9 @@ public class TelegramTests : IDisposable
         Assert.False(await _db.TelegramMessages.AnyAsync(m => m.Id == old.Id));
 
         await _outbox.ReportAsync([new((await Next()).Id, false, Blocked: true)]);
-        Assert.False(await _notifier.ToUserAsync(Buyer, "x"));
+        Assert.False(await _notifier.ToUserAsync(Buyer, "x", []));
         await Hello(); // came back
-        Assert.True(await _notifier.ToUserAsync(Buyer, "x"));
+        Assert.True(await _notifier.ToUserAsync(Buyer, "x", []));
     }
 
     // ── Sign-in of the bot ──

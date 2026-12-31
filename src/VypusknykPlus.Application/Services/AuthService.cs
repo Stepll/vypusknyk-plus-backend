@@ -92,8 +92,7 @@ public class AuthService : IAuthService
         _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>()
             .OnNewUserAsync(capturedId, notifContext));
 
-        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
-            .CheckAndAwardAsync(capturedId, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true }));
+        CheckTasks(capturedId, new() { IsRegistration = true, IsProfileUpdated = true });
 
         return await ToAuthResponse(user);
     }
@@ -135,8 +134,7 @@ public class AuthService : IAuthService
             ["fullName"] = fullName, ["email"] = email ?? "", ["phone"] = phone ?? "", ["registrationDate"] = now.ToString("dd.MM.yyyy HH:mm"),
         };
         _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>().OnNewUserAsync(id, context));
-        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
-            .CheckAndAwardAsync(id, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true }));
+        CheckTasks(id, new() { IsRegistration = true, IsProfileUpdated = true });
         return user;
     }
 
@@ -229,8 +227,7 @@ public class AuthService : IAuthService
         await _db.SaveChangesAsync();
 
         var verifiedUserId = verToken.User.Id;
-        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
-            .CheckAndAwardAsync(verifiedUserId, new TaskTrigger { IsEmailVerified = true }));
+        CheckTasks(verifiedUserId, new() { IsEmailVerified = true });
         ClaimOrdersByEmail(verifiedUserId);
 
         _logger.LogInformation("Email verified for user {UserId}", verToken.User.Id);
@@ -293,8 +290,7 @@ public class AuthService : IAuthService
 
         await _db.SaveChangesAsync();
 
-        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
-            .CheckAndAwardAsync(userId, new TaskTrigger { IsProfileUpdated = true }));
+        CheckTasks(userId, new() { IsProfileUpdated = true });
 
         return await ToAuthResponse(user);
     }
@@ -394,10 +390,14 @@ public class AuthService : IAuthService
         else await DisconnectTelegramAsync(resetToken.UserId);
 
         await _db.SaveChangesAsync();
+        if (resetToken.KeepsTelegram) CheckTasks(resetToken.UserId, new() { IsEmailVerified = true });
 
         _logger.LogInformation("Password reset completed for user {UserId}, {Count} refresh tokens revoked",
             resetToken.UserId, refreshTokens.Count);
     }
+
+    private void CheckTasks(long userId, TaskTrigger trigger) =>
+        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>().CheckAndAwardAsync(userId, trigger));
 
     private async Task<AuthResponse> ToAuthResponse(User user, string? family = null)
     {
@@ -461,6 +461,7 @@ public class AuthService : IAuthService
                 user.IsEmailVerified = true;
                 user.UpdatedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
+                CheckTasks(user.Id, new() { IsEmailVerified = true });
                 _logger.LogInformation("Google linked to existing user {UserId}", user.Id);
             }
             else
@@ -495,6 +496,7 @@ public class AuthService : IAuthService
                 };
                 _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>()
             .OnNewUserAsync(capturedId, notifContext));
+                CheckTasks(capturedId, new() { IsRegistration = true, IsProfileUpdated = true, IsEmailVerified = true });
 
                 return authResponse;
             }

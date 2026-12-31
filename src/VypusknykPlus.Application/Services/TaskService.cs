@@ -5,7 +5,7 @@ using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.Services;
 
-public class TaskService(AppDbContext db) : ITaskService
+public class TaskService(AppDbContext db, IRewardNotifier rewards) : ITaskService
 {
     // ─── Admin ────────────────────────────────────────────────────────────────
 
@@ -118,6 +118,18 @@ public class TaskService(AppDbContext db) : ITaskService
 
     public async Task CheckAndAwardAsync(long userId, TaskTrigger trigger)
     {
+        await using (var transaction = await RowLock.BeginAsync(db))
+        {
+            // Two events at once must not award one task twice
+            await RowLock.UserAsync(db, userId);
+            await AwardAsync(userId, trigger);
+            if (transaction is not null) await transaction.CommitAsync();
+        }
+        await rewards.AnnounceAsync(userId, afterOrder: trigger.IsOrderPlaced);
+    }
+
+    private async Task AwardAsync(long userId, TaskTrigger trigger)
+    {
         var now = DateTime.UtcNow;
         var tasks = await db.UserTasks
             .Include(t => t.RewardPromoCode)
@@ -190,13 +202,13 @@ public class TaskService(AppDbContext db) : ITaskService
 
             if (completed && existingProgress.AwardedCardId == null)
             {
-                var card = new UserPromoCodeCard
+                // The buyer may already have this code: from another task or typed by hand
+                var card = await db.UserPromoCodeCards.FirstOrDefaultAsync(c => c.UserId == userId && c.PromoCodeId == task.RewardPromoCodeId);
+                if (card is null)
                 {
-                    UserId = userId,
-                    PromoCodeId = task.RewardPromoCodeId,
-                    ActivatedAt = now,
-                };
-                db.UserPromoCodeCards.Add(card);
+                    card = new UserPromoCodeCard { UserId = userId, PromoCodeId = task.RewardPromoCodeId, ActivatedAt = now };
+                    db.UserPromoCodeCards.Add(card);
+                }
                 await db.SaveChangesAsync();
                 existingProgress.AwardedCardId = card.Id;
             }

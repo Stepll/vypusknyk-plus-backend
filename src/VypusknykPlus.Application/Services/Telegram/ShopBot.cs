@@ -64,7 +64,7 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
         return await WithPaymentAsync(await OwnAsync(account, orderId), account);
     }
 
-    public async Task PaymentProofAsync(long telegramId, long orderId, BotFileRequest file)
+    public async Task PaymentProofAsync(long telegramId, long orderId, BotFileRequest file, ChatUpload? upload = null)
     {
         var account = await accounts.GetAsync(telegramId);
         var order = await OwnAsync(account, orderId);
@@ -73,23 +73,23 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
 
         var userId = await accounts.ChatUserAsync(account);
         var conversation = await chat.GetOrCreateConversationAsync(userId);
-        await relay.NoteAsync(conversation.Id, userId, $"Квитанція про оплату замовлення {order.OrderNumber} (файл у Telegram-боті)");
+        await relay.NoteAsync(conversation.Id, userId, $"Квитанція про оплату замовлення {order.OrderNumber}{(upload is null ? " (файл у Telegram-боті)" : "")}", upload);
         await telegram.ToAdminsAsync("orders",
             $"💳 <b>Квитанція: {order.OrderNumber}</b>\n{TelegramNotifier.E(order.Recipient.FullName)}, {TelegramNotifier.E(order.Recipient.Phone)}\n"
             + $"Сума {order.Total:0.##} грн, оплачено {order.PaidAmount:0.##} грн\nПеревірте надходження на рахунку, перш ніж записати оплату.",
             [new("Записати оплату", $"ap:{order.OrderNumber}"), new("Замовлення", $"ao:{order.OrderNumber}"), new("Відповісти", $"ac:{conversation.Id}")], sent);
     }
 
-    public async Task WriteAsync(long telegramId, BotChatRequest request)
+    public async Task WriteAsync(long telegramId, BotChatRequest request, ChatUpload? upload = null)
     {
         var account = await accounts.GetAsync(telegramId);
         if (!attempts.TryAdd("telegram-chat", telegramId.ToString(), 20, TimeSpan.FromMinutes(1)))
             throw new TooManyRequestsException("Забагато повідомлень. Зачекайте хвилину");
         var file = FileOf(request.FileId, request.Kind);
         var text = string.IsNullOrWhiteSpace(request.Text) ? "" : request.Text.Trim();
-        if (file is not null) text = $"{text}\n[{(file.Kind == "photo" ? "Фото" : "Файл")} у Telegram-боті]".Trim();
+        if (file is not null && upload is null) text = $"{text}\n[{(file.Kind == "photo" ? "Фото" : "Файл")} у Telegram-боті]".Trim();
         var userId = await accounts.ChatUserAsync(account);
-        await relay.SendAsync((await chat.GetOrCreateConversationAsync(userId)).Id, ChatSenderType.User, userId, text, file);
+        await relay.SendAsync((await chat.GetOrCreateConversationAsync(userId)).Id, ChatSenderType.User, userId, text, upload, file);
     }
 
     // ─── Admins ───────────────────────────────────────────────────────────────
@@ -116,11 +116,13 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
         return new { conversation, messages = (await chat.GetMessagesAsync(conversationId)).TakeLast(10) };
     }
 
-    public async Task<object> AnswerAsync(long conversationId, string? text)
+    public async Task<object> AnswerAsync(long conversationId, BotChatRequest request, ChatUpload? upload = null)
     {
-        var inTelegram = await relay.SendAsync(conversationId, ChatSenderType.Admin, current.GetCurrent().AdminId ?? 0, text ?? "");
+        // Without the content the buyer would not see the file on the site
+        var file = upload is null ? null : FileOf(request.FileId, request.Kind);
+        var sent = await relay.SendAsync(conversationId, ChatSenderType.Admin, current.GetCurrent().AdminId ?? 0, request.Text, upload, file);
         await chat.MarkMessagesReadAsync(conversationId, ChatSenderType.Admin);
-        return new { inTelegram };
+        return new { sent.InTelegram };
     }
 
     // ─── Small things ─────────────────────────────────────────────────────────

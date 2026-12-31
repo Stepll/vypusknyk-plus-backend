@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.DTOs.Chat;
+using VypusknykPlus.Application.Services;
 using VypusknykPlus.Application.Services.Assistant;
 using VypusknykPlus.Application.Services.Telegram;
 
@@ -49,5 +50,9 @@ public class BotAdminController(AdminAssistant admin, ShopBot bot, TelegramAccou
     public async Task<ActionResult<object>> Chat(long id) => Ok(await bot.ChatAsync(id));
 
     [HttpPost("chats/{id:long}"), AdminPage("chats")]
-    public async Task<ActionResult<object>> Answer(long id, [FromBody] BotChatRequest request) => Ok(await bot.AnswerAsync(id, request.Text));
+    public async Task<ActionResult<object>> Answer(long id, [FromBody] BotChatRequest request) => Ok(await bot.AnswerAsync(id, request));
+
+    [HttpPost("chats/{id:long}/file"), AdminPage("chats"), Consumes("multipart/form-data"), RequestSizeLimit(ChatFile.RequestSize)]
+    public async Task<ActionResult<object>> AnswerWithFile(long id, [FromForm] ChatFileForm form) =>
+        Ok(await bot.AnswerAsync(id, new(form.Text, form.FileId, form.Kind), form.Upload()));
 }

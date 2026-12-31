@@ -15,6 +15,8 @@ public class TelegramMessage
     /// <summary>A file the bot has received before, by its Telegram id. FileKind: photo or document.</summary>
     public string? FileId { get; set; }
     public string? FileKind { get; set; }
+    /// <summary>Or a file from the chat, which the bot takes from the API.</summary>
+    public long? ChatMessageId { get; set; }
     /// <summary>One message with this key per person.</summary>
     public string? Key { get; set; }
     public DateTime CreatedAt { get; set; }
