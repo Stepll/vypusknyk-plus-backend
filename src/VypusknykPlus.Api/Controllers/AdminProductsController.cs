@@ -16,9 +16,10 @@ public class AdminProductsController : ControllerBase
     private readonly IAdminService _admin;
     private readonly IProductSheetService _sheets;
     private readonly IRemoteImages _remoteImages;
+    private readonly IProductPriceService _prices;
 
-    public AdminProductsController(IAdminService admin, IProductSheetService sheets, IRemoteImages remoteImages) =>
-        (_admin, _sheets, _remoteImages) = (admin, sheets, remoteImages);
+    public AdminProductsController(IAdminService admin, IProductSheetService sheets, IRemoteImages remoteImages, IProductPriceService prices) =>
+        (_admin, _sheets, _remoteImages, _prices) = (admin, sheets, remoteImages, prices);
 
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminProductResponse>>> GetAll(
@@ -85,6 +86,17 @@ public class AdminProductsController : ControllerBase
     [HttpPatch("status")]
     public async Task<ActionResult<ProductStatusResponse>> SetStatus([FromBody] ProductStatusRequest request) =>
         Ok(new ProductStatusResponse(await _admin.SetProductsStatusAsync(request.Ids, request.IsDeleted!.Value, request.IsRemoved)));
+
+    /// <summary>All products at once, with what the page of prices chooses them by</summary>
+    [HttpGet("prices")]
+    public async Task<ActionResult<List<ProductPriceResponse>>> GetPrices() => Ok(await _prices.GetAsync());
+
+    [HttpPatch("prices")]
+    public async Task<ActionResult<ProductPricesSaved>> SavePrices([FromBody] ProductPricesRequest request) => Ok(await _prices.SaveAsync(request.Items));
+
+    /// <summary>Which prices were changed together lately, to return the old ones</summary>
+    [HttpGet("prices/changes")]
+    public async Task<ActionResult<List<ProductPricesBatch>>> GetPriceChanges() => Ok(await _prices.GetBatchesAsync());
 
     [HttpPost("{id:long}/images")]
     [Consumes("multipart/form-data")]

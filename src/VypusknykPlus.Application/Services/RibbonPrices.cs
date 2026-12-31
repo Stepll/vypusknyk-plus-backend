@@ -39,12 +39,16 @@ public class RibbonPrices(IReadOnlyDictionary<string, string> settings)
     /// </summary>
     public List<PriceTier> Ready(string name, decimal price)
     {
-        var satin = name.Contains("сатин", StringComparison.OrdinalIgnoreCase);
-        var tiers = Tiers(price, satin, 0);
-        return price == Get(satin ? "price_satin_named" : "price_ribbon_named")
+        var tiers = Tiers(price, IsSatin(name), 0);
+        return price == NamedPrice(name)
             ? tiers
             : [.. tiers.Select(t => new PriceTier(t.From, price, Math.Max(price, t.Named))).DistinctBy(t => t.Named)];
     }
+
+    /// <summary>What one common ribbon with a name costs, of the same fabric as the ready one</summary>
+    public decimal NamedPrice(string name) => Get(IsSatin(name) ? "price_satin_named" : "price_ribbon_named");
+
+    private static bool IsSatin(string name) => name.Contains("сатин", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Names are printed only on ribbons, and not on those sold blank, in rolls or by the metre.</summary>
     public static bool TakesNames(string category, string name, IEnumerable<ProductAttribute> attributes) =>

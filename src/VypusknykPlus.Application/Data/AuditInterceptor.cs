@@ -60,6 +60,8 @@ public class AuditInterceptor : SaveChangesInterceptor
                 p.EntityId = id;
         }
 
+        // One time for all lines of a save: ProductPriceService finds by it what was changed together
+        var now = DateTime.UtcNow;
         var logs = _pending
             .Where(p => p.EntityId > 0 || p.EntityType == nameof(NotificationTriggerConfig))
             .Select(p => new AuditLog
@@ -70,7 +72,7 @@ public class AuditInterceptor : SaveChangesInterceptor
                 EntityId = p.EntityId,
                 Action = p.Action,
                 ChangesJson = p.ChangesJson,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now
             })
             .ToList();
 
