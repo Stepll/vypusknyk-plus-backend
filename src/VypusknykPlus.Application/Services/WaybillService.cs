@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services.Telegram;
 
 namespace VypusknykPlus.Application.Services;
 
@@ -20,7 +21,7 @@ public interface IWaybillService
 
 public partial class WaybillService(
     AppDbContext db, INovaPoshtaService novaPoshta, IAdminService admin,
-    IBackgroundTaskRunner background, ILogger<WaybillService> logger) : IWaybillService
+    IBackgroundTaskRunner background, ILogger<WaybillService> logger, ITelegramNotifier telegram) : IWaybillService
 {
     private const string ShippedStatus = "Відправлено";
     private const string DeliveredStatus = "Доставлено";
@@ -153,6 +154,8 @@ public partial class WaybillService(
     private async Task NotifyCustomerAsync(OrderWaybill w, CancellationToken ct)
     {
         var order = await db.Orders.AsNoTracking().Include(o => o.User).FirstAsync(o => o.Id == w.OrderId, ct);
+        await telegram.ToBuyerAsync(order, $"parcel:{w.Number}", $"📦 Замовлення <b>{order.OrderNumber}</b> вже в дорозі, Нова Пошта.\nНомер посилки: <code>{w.Number}</code>"
+            + (w.EstimatedDelivery is { } date ? $"\nОрієнтовна доставка: {TelegramNotifier.E(date)}" : ""));
         var email = order.ContactEmail;
         if (email is null)
         {

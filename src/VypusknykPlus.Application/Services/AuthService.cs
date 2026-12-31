@@ -98,6 +98,54 @@ public class AuthService : IAuthService
         return await ToAuthResponse(user);
     }
 
+    public async Task<User> RegisterFromTelegramAsync(User? guest, string? fullName, string? phone, bool phoneVerified, string? email)
+    {
+        fullName = fullName?.Trim() ?? "";
+        if (fullName.Length is 0 or > PersonName.MaxLength) throw new ArgumentException("Вкажіть ім'я та прізвище");
+        if (!PersonName.IsSafe(fullName)) throw new ArgumentException(PersonName.FormatMessage);
+        email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        if (email is not null)
+        {
+            if (email.Length > 256 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email) || email.Any(char.IsWhiteSpace))
+                throw new ArgumentException("Невалідний email");
+            if (await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email != null && u.Email.ToLower() == email.ToLower()))
+                throw new ArgumentException("Користувач з таким email вже існує");
+            if (!_attempts.TryAdd("mail", email, 3, TimeSpan.FromMinutes(15))) throw new TooManyRequestsException();
+        }
+        phone = PhoneNumber.Normalize(phone);
+        await TakePhoneAsync(phone, guest?.Id);
+
+        var now = DateTime.UtcNow;
+        var user = guest is { IsGuest: true } ? guest : new User { CreatedAt = now };
+        if (user != guest) _db.Users.Add(user);
+        (user.IsGuest, user.FullName, user.Phone, user.IsPhoneVerified, user.Email, user.UpdatedAt) = (false, fullName, phone, phone is not null && phoneVerified, email, now);
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("New user registered in the Telegram bot: {UserId}", user.Id);
+
+        var id = user.Id;
+        if (email is not null)
+        {
+            var secret = GenerateSecureToken();
+            _db.PasswordResetTokens.Add(new PasswordResetToken { Token = TokenHash.Of(secret), ExpiresAt = now.AddHours(24), CreatedAt = now, UserId = id, KeepsTelegram = true });
+            await _db.SaveChangesAsync();
+            _ = _background.Run("telegram registration email", sp => sp.GetRequiredService<IEmailService>().SendTelegramRegistrationEmailAsync(email, fullName, secret));
+        }
+        var context = new Dictionary<string, string>
+        {
+            ["fullName"] = fullName, ["email"] = email ?? "", ["phone"] = phone ?? "", ["registrationDate"] = now.ToString("dd.MM.yyyy HH:mm"),
+        };
+        _ = _background.Run("new user notification", sp => sp.GetRequiredService<INotificationService>().OnNewUserAsync(id, context));
+        _ = _background.Run("task check", sp => sp.GetRequiredService<ITaskService>()
+            .CheckAndAwardAsync(id, new TaskTrigger { IsRegistration = true, IsProfileUpdated = true }));
+        return user;
+    }
+
+    /// <summary>The bot opens the account like a session, so it ends together with the sessions.</summary>
+    private async Task DisconnectTelegramAsync(long userId)
+    {
+        foreach (var account in await _db.TelegramAccounts.Where(a => a.UserId == userId).ToListAsync()) account.UserId = null;
+    }
+
     /// <summary>
     /// The phone is unique in the database, deleted users included. A guest gives it up to an account:
     /// the guest's orders keep the phone of the recipient and stay with the guest.
@@ -271,6 +319,7 @@ public class AuthService : IAuthService
 
         foreach (var token in tokens)
             token.IsRevoked = true;
+        await DisconnectTelegramAsync(userId);
 
         await _db.SaveChangesAsync();
 
@@ -341,6 +390,8 @@ public class AuthService : IAuthService
             .ToListAsync();
         foreach (var rt in refreshTokens)
             rt.IsRevoked = true;
+        if (resetToken.KeepsTelegram) resetToken.User.IsEmailVerified = true; // the letter reached its owner
+        else await DisconnectTelegramAsync(resetToken.UserId);
 
         await _db.SaveChangesAsync();
 
@@ -404,6 +455,7 @@ public class AuthService : IAuthService
                     user.PasswordHash = null;
                     foreach (var token in await _db.RefreshTokens.Where(t => t.UserId == user.Id && !t.IsRevoked).ToListAsync())
                         token.IsRevoked = true;
+                    await DisconnectTelegramAsync(user.Id);
                 }
                 user.GoogleId = googleUser.Id;
                 user.IsEmailVerified = true;

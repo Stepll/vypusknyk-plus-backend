@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using VypusknykPlus.Application.DTOs.Notifications;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Application.Services.Telegram;
 using VypusknykPlus.Api.Infrastructure;
 
 namespace VypusknykPlus.Api.Controllers;
@@ -15,12 +16,14 @@ public class AdminNotificationTriggersController : ControllerBase
 {
     private readonly INotificationService _notifications;
     private readonly IAdminService _admin;
+    private readonly TelegramAccounts _telegram;
     private readonly string? _superAdminEmail;
 
-    public AdminNotificationTriggersController(INotificationService notifications, IAdminService admin, IConfiguration config)
+    public AdminNotificationTriggersController(INotificationService notifications, IAdminService admin, IConfiguration config, TelegramAccounts telegram)
     {
         _notifications = notifications;
         _admin = admin;
+        _telegram = telegram;
         _superAdminEmail = config["Admin:Email"];
     }
 
@@ -43,6 +46,9 @@ public class AdminNotificationTriggersController : ControllerBase
             FullName = a.FullName,
             Email = a.Email,
         }));
+
+        var connected = await _telegram.AdminTelegramsAsync();
+        foreach (var admin in result) admin.TelegramId = connected.TryGetValue(admin.Id, out var id) ? id.ToString() : null;
 
         return Ok(result);
     }

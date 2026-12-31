@@ -207,6 +207,29 @@ public class ShopAssistant(
     public async Task<object> CreateDraftAsync(List<AssistantItem>? items, AssistantDelivery? delivery, string? fullName, string? phone, string? payment,
         string? email, string? comment, string? caller)
     {
+        var (request, notes) = await BuildOrderAsync(items, delivery, fullName, phone, payment, email, comment);
+
+        // Vendors of assistants call from a few addresses, so the limit per address is wide and the one per buyer is narrow
+        if (!attempts.TryAdd("draft-phone", PhoneNumber.Normalize(phone)!, 10, TimeSpan.FromHours(1))
+            || caller is not null && !attempts.TryAdd("draft-address", caller, 100, TimeSpan.FromHours(1)))
+            throw new TooManyRequestsException("Забагато чернеток поспіль. Покупець може виправити замовлення на сторінці вже створеної");
+
+        var order = await orders.CreateAsync(null, request, OrderSource.Agent);
+        return new
+        {
+            status = "Чернетку створено. Замовлення ще НЕ прийняте: його має підтвердити сам покупець",
+            check_and_confirm_url = $"{Shop}/draft/{order.DraftToken}",
+            order_number = order.OrderNumber, total_uah = order.Total, free_delivery = order.FreeDelivery,
+            pay_before_production_uah = order.RequiredPrepayment, payment = order.PaymentName,
+            next = "Дайте покупцю посилання. На сторінці він перевірить замовлення й натисне «Підтвердити», після цього побачить реквізити для оплати. Там можна змінити імена, школу, кількість, доставку, оплату й напис (один на всю позицію), але не можна додати позицію чи змінити колір, матеріал, шрифт або емблему. Посилання відкриває замовлення без пароля, тому пересилати його стороннім не варто",
+            notes = notes.Count > 0 ? notes : null,
+        };
+    }
+
+    /// <summary>The same request as the checkout page of the site makes, with prices counted now.</summary>
+    public async Task<(CreateOrderRequest Request, List<string> Notes)> BuildOrderAsync(List<AssistantItem>? items, AssistantDelivery? delivery, string? fullName,
+        string? phone, string? payment, string? email, string? comment)
+    {
         var settings = await appSettings.GetPublicAsync();
         var (lines, notes) = await BuildAsync(items, settings);
         var priced = await PriceAsync(lines);
@@ -226,22 +249,7 @@ public class ShopAssistant(
         };
         var checkedRequest = await validator.ValidateAsync(request);
         if (!checkedRequest.IsValid) throw new ArgumentException(string.Join(". ", checkedRequest.Errors.Select(e => e.ErrorMessage).Distinct()));
-
-        // Vendors of assistants call from a few addresses, so the limit per address is wide and the one per buyer is narrow
-        if (!attempts.TryAdd("draft-phone", PhoneNumber.Normalize(phone)!, 10, TimeSpan.FromHours(1))
-            || caller is not null && !attempts.TryAdd("draft-address", caller, 100, TimeSpan.FromHours(1)))
-            throw new TooManyRequestsException("Забагато чернеток поспіль. Покупець може виправити замовлення на сторінці вже створеної");
-
-        var order = await orders.CreateAsync(null, request, OrderSource.Agent);
-        return new
-        {
-            status = "Чернетку створено. Замовлення ще НЕ прийняте: його має підтвердити сам покупець",
-            check_and_confirm_url = $"{Shop}/draft/{order.DraftToken}",
-            order_number = order.OrderNumber, total_uah = order.Total, free_delivery = order.FreeDelivery,
-            pay_before_production_uah = order.RequiredPrepayment, payment = order.PaymentName,
-            next = "Дайте покупцю посилання. На сторінці він перевірить замовлення й натисне «Підтвердити», після цього побачить реквізити для оплати. Там можна змінити імена, школу, кількість, доставку, оплату й напис (один на всю позицію), але не можна додати позицію чи змінити колір, матеріал, шрифт або емблему. Посилання відкриває замовлення без пароля, тому пересилати його стороннім не варто",
-            notes = notes.Count > 0 ? notes : null,
-        };
+        return (request, notes);
     }
 
     private async Task<List<PricedItem>> PriceAsync(List<CreateOrderItemRequest> lines)

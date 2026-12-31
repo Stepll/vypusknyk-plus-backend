@@ -9,6 +9,8 @@ public record OrderEmail(string FullName, string OrderNumber, decimal Total, str
 public interface IEmailService
 {
     Task SendPasswordResetEmailAsync(string toEmail, string fullName, string resetToken);
+    /// <summary>After a registration in the Telegram bot: the link sets a password for the site.</summary>
+    Task SendTelegramRegistrationEmailAsync(string toEmail, string fullName, string resetToken);
     Task SendOrderConfirmationEmailAsync(string toEmail, OrderEmail order);
     Task SendParcelEmailAsync(string toEmail, ParcelEmail parcel);
     Task SendActivationEmailAsync(string toEmail, string fullName, string verificationToken);

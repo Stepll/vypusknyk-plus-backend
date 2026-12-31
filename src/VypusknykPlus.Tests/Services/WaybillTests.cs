@@ -83,7 +83,7 @@ public class WaybillTests
         _background.Services = new ServiceCollection()
             .AddSingleton(_email.Object).AddSingleton(_notifications.Object).AddSingleton(_db).BuildServiceProvider();
         var np = new NovaPoshtaService(new HttpClient(_np), _db, new MemoryCache(new MemoryCacheOptions()));
-        return new WaybillService(_db, np, _admin.Object, _background, NullLogger<WaybillService>.Instance);
+        return new WaybillService(_db, np, _admin.Object, _background, NullLogger<WaybillService>.Instance, Mock.Of<VypusknykPlus.Application.Services.Telegram.ITelegramNotifier>());
     }
 
     private static CreateWaybillRequest Request(decimal afterpayment = 900) => new()

@@ -3,23 +3,24 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using VypusknykPlus.Application.Entities;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Application.Services.Telegram;
 
 namespace VypusknykPlus.Api.Hubs;
 
 [Authorize]
 public class ChatHub : Hub
 {
-    private const int MaxTextLength = 2000;
-
     private readonly IChatService _chatService;
     private readonly IAdminAccessService _access;
     private readonly AttemptLimiter _attempts;
+    private readonly IChatRelay _relay;
 
-    public ChatHub(IChatService chatService, IAdminAccessService access, AttemptLimiter attempts)
+    public ChatHub(IChatService chatService, IAdminAccessService access, AttemptLimiter attempts, IChatRelay relay)
     {
         _chatService = chatService;
         _access = access;
         _attempts = attempts;
+        _relay = relay;
     }
 
     public override async Task OnConnectedAsync()
@@ -49,19 +50,15 @@ public class ChatHub : Hub
     {
         await EnsureParticipantAsync(conversationId);
         text = text?.Trim() ?? "";
-        if (text.Length is 0 or > MaxTextLength)
-            throw new HubException($"Повідомлення має містити від 1 до {MaxTextLength} символів");
+        if (text.Length is 0 or > ChatRelay.MaxTextLength)
+            throw new HubException($"Повідомлення має містити від 1 до {ChatRelay.MaxTextLength} символів");
 
         var senderType = IsAdmin() ? ChatSenderType.Admin : ChatSenderType.User;
         var senderId = GetCallerId();
         if (senderType == ChatSenderType.User && !_attempts.TryAdd("chat", senderId.ToString(), 20, TimeSpan.FromMinutes(1)))
             throw new HubException("Забагато повідомлень. Зачекайте хвилину");
 
-        var message = await _chatService.SaveMessageAsync(conversationId, senderType, senderId, text);
-        var summary = await _chatService.GetConversationSummaryAsync(conversationId);
-
-        await Clients.Group(GroupName(conversationId)).SendAsync("ReceiveMessage", message);
-        await Clients.Group("admins").SendAsync("ConversationUpdated", summary);
+        await _relay.SendAsync(conversationId, senderType, senderId, text);
     }
 
     public async Task MarkRead(long conversationId)
@@ -91,7 +88,7 @@ public class ChatHub : Hub
         if (!allowed) throw new HubException("Немає доступу до цієї розмови");
     }
 
-    private static string GroupName(long conversationId) => $"conversation:{conversationId}";
+    public static string GroupName(long conversationId) => $"conversation:{conversationId}";
     private bool IsAdmin() => Context.User?.IsInRole("Admin") ?? false;
     private long GetCallerId() => long.Parse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? "0");
 }

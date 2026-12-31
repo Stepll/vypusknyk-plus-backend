@@ -47,6 +47,28 @@ public class EmailService : IEmailService
             </div>
             """;
 
+    public async Task SendTelegramRegistrationEmailAsync(string toEmail, string fullName, string resetToken) =>
+        await SendEmailAsync(toEmail, "Пароль для сайту — Випускник+",
+            TelegramRegistrationBody(fullName, $"{_settings.FrontendUrl}/reset-password?token={Uri.EscapeDataString(resetToken)}"));
+
+    public static string TelegramRegistrationBody(string fullName, string url) => $"""
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2 style="color: #e91e8c;">Випускник+</h2>
+                <p>{Greeting(fullName)}</p>
+                <p>У нашому Telegram-боті створили акаунт із цією адресою. Щоб заходити в нього і на сайті, придумайте пароль:</p>
+                <p style="text-align: center; margin: 30px 0;">
+                    <a href="{url}"
+                       style="background-color: #e91e8c; color: white; padding: 12px 30px;
+                              text-decoration: none; border-radius: 6px; font-size: 16px;">
+                        Встановити пароль
+                    </a>
+                </p>
+                <p style="color: #666; font-size: 14px;">
+                    Посилання дійсне 24 години. <strong>Якщо це були не ви, не відкривайте його</strong>: акаунтом користується той, хто його створив у Telegram.
+                </p>
+            </div>
+            """;
+
     // Names are typed by customers and can be empty
     public static string Greeting(string? fullName) =>
         string.IsNullOrWhiteSpace(fullName) ? "Вітаємо!" : $"Вітаємо, {WebUtility.HtmlEncode(fullName.Trim())}!";

@@ -177,7 +177,7 @@ public class SecurityTests : IDisposable
             new NotificationTriggerConfig { TriggerType = "new_user", EmailEnabled = true, EmailRecipients = "[\"x@example.com\"]", SystemTitle = "Новий {{fullName}}" });
         await _db.SaveChangesAsync();
 
-        var notifications = new NotificationService(_db, Mock.Of<INotificationPushService>(), email.Object, Options.Create(new EmailSettings { AdminPanelUrl = "https://admin" }));
+        var notifications = new NotificationService(_db, Mock.Of<INotificationPushService>(), email.Object, Options.Create(new EmailSettings { AdminPanelUrl = "https://admin" }), Mock.Of<VypusknykPlus.Application.Services.Telegram.ITelegramNotifier>());
         await notifications.OnNewOrderAsync(1, "1", new() { ["customerName"] = Html });
         await notifications.OnNewUserAsync(1, new() { ["fullName"] = Html });
         await new AdminService(_db, Mock.Of<IImageService>(), email.Object, Mock.Of<IBackgroundTaskRunner>()).SendUserEmailAsync(1, "Тема", "Рядок\n" + Html);

@@ -90,6 +90,7 @@ public class AdminAccessTests : IDisposable
     [
         "AuthController", "AdminAuthController", "AccountController", "OrdersController", "CartController", "PromotionsController",
         "DesignsController", "BadgeDesignsController", "CertificateDesignsController",
+        "BotController", // the Telegram bot by its key, on behalf of buyers
         "MetricsController", // only adds one to a counter from a fixed list
     ];
 

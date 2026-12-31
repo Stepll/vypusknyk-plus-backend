@@ -44,6 +44,8 @@ public class NotificationAdminRecipientDto
     public long Id { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    /// <summary>Null until the admin connects Telegram. A string, like TelegramUserIds.</summary>
+    public string? TelegramId { get; set; }
 }
 
 public class AdminNotificationDto

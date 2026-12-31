@@ -25,6 +25,8 @@ public class AppDbContext : DbContext
     public DbSet<Admin> Admins => Set<Admin>();
     public DbSet<AdminSecurity> AdminSecurities => Set<AdminSecurity>();
     public DbSet<AdminMcpToken> AdminMcpTokens => Set<AdminMcpToken>();
+    public DbSet<TelegramAccount> TelegramAccounts => Set<TelegramAccount>();
+    public DbSet<TelegramMessage> TelegramMessages => Set<TelegramMessage>();
     public DbSet<DailyCounter> DailyCounters => Set<DailyCounter>();
     public DbSet<Role> Roles => Set<Role>();
 

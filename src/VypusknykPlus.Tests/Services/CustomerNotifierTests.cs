@@ -12,6 +12,7 @@ public class CustomerNotifierTests
 {
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly Mock<IEmailService> _email = new();
+    private readonly Mock<VypusknykPlus.Application.Services.Telegram.ITelegramNotifier> _telegram = new();
     private readonly List<(string To, string Subject, string Body)> _sent = [];
     private readonly CustomerNotifier _sut;
 
@@ -30,7 +31,7 @@ public class CustomerNotifierTests
             .Callback((string to, string subject, string body) => _sent.Add((to, subject, body))).Returns(Task.CompletedTask);
         var settings = new Mock<IAppSettingsService>();
         settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["production_days"] = "9" });
-        _sut = new CustomerNotifier(_db, _email.Object, settings.Object, Options.Create(new EmailSettings { FrontendUrl = "https://shop/" }));
+        _sut = new CustomerNotifier(_db, _email.Object, settings.Object, Options.Create(new EmailSettings { FrontendUrl = "https://shop/" }), _telegram.Object);
     }
 
     private void Add(long id, string? email, long userId) => _db.Orders.Add(new Order

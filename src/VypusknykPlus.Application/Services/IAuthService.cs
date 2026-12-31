@@ -1,4 +1,5 @@
 using VypusknykPlus.Application.DTOs.Auth;
+using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.Services;
 
@@ -14,5 +15,7 @@ public interface IAuthService
     Task ResetPasswordAsync(ResetPasswordRequest request);
     Task VerifyEmailAsync(string token);
     Task ResendActivationEmailAsync(long userId);
+    /// <summary>A new account for a person in the Telegram bot. The guest made for their chat becomes this account.</summary>
+    Task<User> RegisterFromTelegramAsync(User? guest, string? fullName, string? phone, bool phoneVerified, string? email);
     Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request);
 }

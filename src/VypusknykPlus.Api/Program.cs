@@ -14,6 +14,7 @@ using VypusknykPlus.Api.Mcp;
 using VypusknykPlus.Api.Middleware;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.Services;
+using VypusknykPlus.Application.Services.Telegram;
 
 using VypusknykPlus.Application.Services.AuditLogs;
 using VypusknykPlus.Api.Infrastructure;
@@ -146,6 +147,16 @@ builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
 builder.Services.AddScoped<IUserCartService, UserCartService>();
 builder.Services.AddSingleton<IBackgroundTaskRunner, BackgroundTaskRunner>();
 
+// --- Telegram bot (a separate project, vypusknyk-plus-bot) ---
+builder.Services.Configure<TelegramSettings>(builder.Configuration.GetSection("Telegram"));
+builder.Services.AddSingleton<TelegramLinks>();
+builder.Services.AddScoped<ITelegramNotifier, TelegramNotifier>();
+builder.Services.AddScoped<TelegramAccounts>();
+builder.Services.AddScoped<TelegramOutbox>();
+builder.Services.AddScoped<ShopBot>();
+builder.Services.AddScoped<IChatRelay, ChatRelay>();
+builder.Services.AddScoped<IChatPush, SignalRChatPush>();
+
 // --- SignalR ---
 builder.Services.AddSignalR();
 
@@ -204,7 +215,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     })
-    .AddScheme<AuthenticationSchemeOptions, AdminMcpAuth>(AdminMcpAuth.Scheme, null);
+    .AddScheme<AuthenticationSchemeOptions, AdminMcpAuth>(AdminMcpAuth.Scheme, null)
+    .AddScheme<AuthenticationSchemeOptions, BotAuth>(BotAuth.Bot, null)
+    .AddScheme<AuthenticationSchemeOptions, BotAuth>(BotAuth.BotAdmin, null);
 
 builder.Services.AddAuthorization();
 

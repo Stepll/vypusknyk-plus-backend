@@ -3,10 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services.Telegram;
 
 namespace VypusknykPlus.Application.Services;
 
-/// <summary>E-mails to the buyer about their order. Without an address nothing is sent.</summary>
+/// <summary>Tells the buyer about their order: by e-mail when there is an address, in Telegram when they use the bot.</summary>
 public interface ICustomerNotifier
 {
     Task OrderPlacedAsync(long orderId);
@@ -15,7 +16,8 @@ public interface ICustomerNotifier
 }
 
 public class CustomerNotifier(
-    AppDbContext db, IEmailService email, IAppSettingsService appSettings, IOptions<EmailSettings> emailSettings) : ICustomerNotifier
+    AppDbContext db, IEmailService email, IAppSettingsService appSettings, IOptions<EmailSettings> emailSettings,
+    ITelegramNotifier telegram) : ICustomerNotifier
 {
     private const string ProductionStatus = "Виробництво";
     public const string ShippedStatus = "Відправлено";
@@ -25,6 +27,9 @@ public class CustomerNotifier(
     public async Task OrderPlacedAsync(long orderId)
     {
         var order = await LoadAsync(orderId);
+        // The bot has just shown an order made in it
+        if (order.Source != OrderSource.Bot)
+            await telegram.ToBuyerAsync(order, CustomerEmail.Confirmation, $"✅ Замовлення <b>{order.OrderNumber}</b> прийнято. Сума: {order.Total:0.##} грн.");
         var mail = new OrderEmail(order.Recipient.FullName, order.OrderNumber, order.Total, order.PaymentMethod.Slug,
             order.PaymentMethod.Name, order.FreeDelivery, PaymentRequisites.From(await appSettings.GetPublicAsync()));
         await SendOnceAsync(order, CustomerEmail.Confirmation, to => email.SendOrderConfirmationEmailAsync(to, mail));
@@ -35,6 +40,9 @@ public class CustomerNotifier(
         var order = await LoadAsync(orderId);
         var payment = order.Payments.FirstOrDefault(p => p.Id == paymentId);
         if (payment is null) return; // entered by mistake and already deleted
+        var left = order.Total - order.Payments.Sum(p => p.Amount);
+        await telegram.ToBuyerAsync(order, CustomerEmail.Payment(paymentId), $"💳 Отримали оплату за замовлення <b>{order.OrderNumber}</b>: {payment.Amount:0.##} грн. "
+            + (left > 0 ? $"Залишилось сплатити {left:0.##} грн." : "Замовлення оплачене повністю."));
         await SendOnceAsync(order, CustomerEmail.Payment(paymentId), to => email.SendRawEmailAsync(to,
             $"Оплату замовлення {order.OrderNumber} отримано — Випускник+", Page(order, PaymentText(order, payment.Amount))));
     }
@@ -46,7 +54,10 @@ public class CustomerNotifier(
 
         if (statusName == ProductionStatus)
         {
-            var text = ProductionText(order.OrderNumber, ProductionDays(await appSettings.GetPublicAsync()));
+            var days = ProductionDays(await appSettings.GetPublicAsync());
+            await telegram.ToBuyerAsync(order, CustomerEmail.Production,
+                $"🎀 Почали виготовляти замовлення <b>{order.OrderNumber}</b>. Орієнтовно, робочих днів: {days}. Напишемо, коли відправимо.");
+            var text = ProductionText(order.OrderNumber, days);
             await SendOnceAsync(order, CustomerEmail.Production, to => email.SendRawEmailAsync(to,
                 $"Замовлення {order.OrderNumber} вже виготовляємо — Випускник+", Page(order, text)));
         }
@@ -55,6 +66,8 @@ public class CustomerNotifier(
         {
             // A number added or corrected later is worth another e-mail
             var kind = order.TrackingNumber is null ? CustomerEmail.Shipped : CustomerEmail.Tracking(order.TrackingNumber);
+            await telegram.ToBuyerAsync(order, kind, $"📦 Замовлення <b>{order.OrderNumber}</b> відправлено, {TelegramNotifier.E(order.DeliveryMethod.Name)}."
+                + (order.TrackingNumber is null ? "" : $"\nНомер посилки: <code>{TelegramNotifier.E(order.TrackingNumber)}</code>"));
             await SendOnceAsync(order, kind, to => email.SendRawEmailAsync(to,
                 $"Замовлення {order.OrderNumber} відправлено — Випускник+", Page(order, ShippedText(order))));
         }

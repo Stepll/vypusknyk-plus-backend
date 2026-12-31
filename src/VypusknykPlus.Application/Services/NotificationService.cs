@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Notifications;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services.Telegram;
 
 namespace VypusknykPlus.Application.Services;
 
@@ -23,13 +24,15 @@ public class NotificationService : INotificationService
     private readonly AppDbContext _db;
     private readonly INotificationPushService _push;
     private readonly IEmailService _email;
+    private readonly ITelegramNotifier _telegram;
     private readonly string _adminPanelUrl;
 
-    public NotificationService(AppDbContext db, INotificationPushService push, IEmailService email, IOptions<EmailSettings> settings)
+    public NotificationService(AppDbContext db, INotificationPushService push, IEmailService email, IOptions<EmailSettings> settings, ITelegramNotifier telegram)
     {
         _db = db;
         _push = push;
         _email = email;
+        _telegram = telegram;
         _adminPanelUrl = settings.Value.AdminPanelUrl.TrimEnd('/');
     }
 
@@ -60,8 +63,20 @@ public class NotificationService : INotificationService
                 });
         }
 
+        await SendTelegramAsync(config, context, title, NewOrderText(context));
         if (config.EmailEnabled)
             await SendEmailsAsync(config, context, title);
+    }
+
+    private static string NewOrderText(Dictionary<string, string> context)
+    {
+        string Get(string key) => context.GetValueOrDefault(key, "");
+        return string.Join("\n", new[]
+        {
+            $"{Get("customerName")}, {Get("customerPhone")}", $"Сума: {Get("total")} грн, позицій: {Get("itemCount")}",
+            string.Join(", ", new[] { Get("deliveryMethod"), Get("deliveryCity") }.Where(s => s != "")), Get("paymentMethod"),
+            Get("comment") is { Length: > 0 } comment ? $"Коментар: {comment}" : "",
+        }.Where(line => line != ""));
     }
 
     public async Task OnOrderStatusChangedAsync(long orderId, string orderNumber, string newStatusName, Dictionary<string, string> context)
@@ -111,6 +126,7 @@ public class NotificationService : INotificationService
                 });
         }
 
+        await SendTelegramAsync(config, context, defaultTitle, defaultBody);
         if (config.EmailEnabled)
             await SendEmailsAsync(config, context, title, defaultBody);
     }
@@ -144,6 +160,8 @@ public class NotificationService : INotificationService
                     CreatedAt = DateTime.UtcNow
                 });
         }
+
+        await SendTelegramAsync(config, context, "Нова реєстрація", string.Join("\n", new[] { fullName, email, context.GetValueOrDefault("phone", "") }.Where(s => s != "")));
 
         if (config.EmailEnabled)
             await SendEmailsAsync(config, context, title);
@@ -241,6 +259,24 @@ public class NotificationService : INotificationService
 
         foreach (var email in recipients)
             await _email.SendRawEmailAsync(email, subject, htmlBody);
+    }
+
+    private async Task SendTelegramAsync(NotificationTriggerConfig config, Dictionary<string, string> context, string title, string body)
+    {
+        if (!config.TelegramEnabled) return;
+        // As in e-mails: the template is written by an admin and may contain HTML, the values come from customers
+        var text = ApplyTemplate(config.TelegramMessage, context.ToDictionary(v => v.Key, v => TelegramNotifier.E(v.Value)))
+            .OrDefault($"🔔 <b>{TelegramNotifier.E(title)}</b>\n{TelegramNotifier.E(body)}");
+
+        var buttons = new List<TelegramButton>();
+        if (context.TryGetValue("orderUrl", out var orderUrl))
+        {
+            buttons.Add(new("Відкрити замовлення", $"ao:{context.GetValueOrDefault("orderNumber")}"));
+            buttons.Add(new("В адмінці", Url: orderUrl));
+        }
+        else if (context.TryGetValue("userUrl", out var userUrl)) buttons.Add(new("В адмінці", Url: userUrl));
+
+        await _telegram.ToChosenAdminsAsync(JsonSerializer.Deserialize<List<string>>(config.TelegramUserIds) ?? [], text, buttons);
     }
 
     private async Task DispatchAsync(List<long> adminIds, AdminNotification template)

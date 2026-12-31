@@ -19,6 +19,7 @@ public class MaintenanceMiddleware(RequestDelegate next)
                            path.StartsWith("/api/v1/settings") ||
                            path.StartsWith("/hubs/") ||
                            path.StartsWith("/mcp/admin") ||
+                           path.StartsWith("/api/v1/bot/admin") || path.StartsWith("/api/v1/bot/service") ||
                            path == "/healthz";
 
             if (!isExempt)
