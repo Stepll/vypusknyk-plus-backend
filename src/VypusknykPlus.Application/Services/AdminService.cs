@@ -995,6 +995,7 @@ public class AdminService : IAdminService
         Status = o.OrderStatus?.Name ?? string.Empty,
         Source = o.Source,
         Channel = o.Channel,
+        FromAd = o.AdClick is not null,
         IsDraft = o.OrderStatus?.IsDraft ?? false,
         Total = o.Total,
         FreeDelivery = o.FreeDelivery,

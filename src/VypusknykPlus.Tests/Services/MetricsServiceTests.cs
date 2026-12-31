@@ -45,7 +45,7 @@ public class MetricsServiceTests : IDisposable
 
         Assert.Equal([("site", 4, 1, 400m), ("agent", 2, 1, 200m)], m.Sources.Select(s => (s.Source, s.Orders, s.Paid, s.Total)));
         Assert.Equal((3, 2, 1), (m.Drafts.Created, m.Drafts.Confirmed, m.Drafts.Paid));
-        Assert.Equal([("chatgpt", 0L, 2, 200m)], m.Channels.Select(c => (c.Channel, c.Visits, c.Orders, c.Total)));
+        Assert.Equal([("chatgpt", 0L, 2, 1, 200m)], m.Channels.Select(c => (c.Channel, c.Visits, c.Orders, c.Paid, c.Total)));
     }
 
     [Fact]
@@ -85,4 +85,14 @@ public class MetricsServiceTests : IDisposable
     [InlineData("<script>", null)]
     [InlineData(null, null)]
     public void UnknownChannels_AreDropped(string? sent, string? kept) => Assert.Equal(kept, VisitChannel.Known(sent));
+
+    [Theory]
+    [InlineData("gclid=Cj0KCQiA_test-1", true)]
+    [InlineData("wbraid=Cj0KCQiA_test-1", true)]
+    [InlineData("fbclid=Cj0KCQiA_test-1", false)]
+    [InlineData("gclid=<script>alert(1)", false)]
+    [InlineData("gclid=Cj0KCQiA_test-1\n", false)]
+    [InlineData("gclid=", false)]
+    [InlineData(null, false)]
+    public void OnlyClicksOnGoogleAds_AreKept(string? sent, bool kept) => Assert.Equal(kept ? sent : null, VisitChannel.AdClick(sent));
 }

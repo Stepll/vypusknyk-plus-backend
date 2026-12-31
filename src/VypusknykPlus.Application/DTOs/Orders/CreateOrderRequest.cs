@@ -45,4 +45,6 @@ public class CreateOrderRequest
     public decimal? ExpectedTotal { get; set; }
     /// <summary>One of VisitChannel, for statistics.</summary>
     public string? Channel { get; set; }
+    /// <summary>The click on a Google ad, "gclid=...".</summary>
+    public string? AdClick { get; set; }
 }

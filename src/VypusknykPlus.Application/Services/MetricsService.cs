@@ -75,7 +75,8 @@ public class MetricsService(AppDbContext db, IBackgroundTaskRunner background) :
             }).OrderByDescending(s => s.Orders).ToList(),
             Channels = VisitChannel.All.Select(c => new MetricsChannel
             {
-                Channel = c, Visits = counters.GetValueOrDefault(Metric.Visit(c)), Orders = byChannel[c].Count(), Total = byChannel[c].Sum(o => o.Total),
+                Channel = c, Visits = counters.GetValueOrDefault(Metric.Visit(c)), Orders = byChannel[c].Count(),
+                Paid = byChannel[c].Count(o => IsPaid(o.Payment, o.Total, o.Paid)), Total = byChannel[c].Sum(o => o.Total),
             }).Where(c => c.Visits > 0 || c.Orders > 0).OrderByDescending(c => c.Visits).ThenByDescending(c => c.Orders).ToList(),
             Drafts = new()
             {

@@ -28,6 +28,8 @@ public class MetricsChannel
     public string Channel { get; set; } = string.Empty;
     public long Visits { get; set; }
     public int Orders { get; set; }
+    /// <summary>Enough money has come to start the production.</summary>
+    public int Paid { get; set; }
     public decimal Total { get; set; }
 }
 

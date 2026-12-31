@@ -11,6 +11,8 @@ public class Order : BaseEntity
     public string Source { get; set; } = "site";
     /// <summary>What brought the buyer to the shop, one of VisitChannel. Null when unknown.</summary>
     public string? Channel { get; set; }
+    /// <summary>The buyer's last click on a Google ad within 30 days before the order, see VisitChannel.AdClick. May be there with another Channel.</summary>
+    public string? AdClick { get; set; }
     public decimal Total { get; set; }
     /// <summary>The shop pays for delivery. Fixed when the order is made, so a later change of the threshold does not break the promise.</summary>
     public bool FreeDelivery { get; set; }

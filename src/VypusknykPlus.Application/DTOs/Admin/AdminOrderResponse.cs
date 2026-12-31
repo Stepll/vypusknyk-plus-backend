@@ -28,6 +28,8 @@ public class AdminOrderResponse
     public string Source { get; set; } = string.Empty;
     /// <summary>What brought the buyer to the site, one of VisitChannel.</summary>
     public string? Channel { get; set; }
+    /// <summary>The buyer clicked a Google ad within 30 days before the order.</summary>
+    public bool FromAd { get; set; }
     /// <summary>Waits for a person's confirmation.</summary>
     public bool IsDraft { get; set; }
     public decimal Total { get; set; }
