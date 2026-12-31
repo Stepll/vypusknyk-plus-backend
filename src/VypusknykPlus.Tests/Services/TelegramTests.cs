@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using Serilog.Events;
 using VypusknykPlus.Api.Infrastructure;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Auth;
@@ -423,5 +424,19 @@ public class TelegramTests : IDisposable
         var (_, http, handler) = await SignIn(BotAuth.BotAdmin, BotKey, Other.ToString());
         await handler.ChallengeAsync(null);
         Assert.Equal(401, http.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/v1/bot/service/outbox", 200, LogEventLevel.Debug)]
+    [InlineData("GET", "/api/v1/bot/service/outbox", 401, LogEventLevel.Information)]
+    [InlineData("GET", "/api/v1/bot/service/outbox", 500, LogEventLevel.Error)]
+    [InlineData("POST", "/api/v1/bot/service/outbox", 204, LogEventLevel.Information)]
+    [InlineData("GET", "/api/v1/products", 200, LogEventLevel.Information)]
+    public void Quiet_looks_into_the_queue_do_not_fill_the_log(string method, string path, int status, LogEventLevel expected)
+    {
+        var http = new DefaultHttpContext { Request = { Method = method, Path = path }, Response = { StatusCode = status } };
+
+        Assert.Equal(expected, RequestLog.Level(http, 5, null));
+        Assert.Equal(LogEventLevel.Error, RequestLog.Level(http, 5, new InvalidOperationException()));
     }
 }

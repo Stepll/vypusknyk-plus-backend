@@ -295,7 +295,7 @@ using (var scope = app.Services.CreateScope())
 // --- Middleware pipeline ---
 app.UseForwardedHeaders();
 app.Use(AdminMcpAuth.HideToken);
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(o => o.GetLevel = RequestLog.Level);
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<MaintenanceMiddleware>();
 
