@@ -29,7 +29,7 @@ public class ChatRelay(AppDbContext db, IChatService chat, IChatPush push, ITele
     {
         var conversation = await SaveAsync(conversationId, sender, senderId, text);
         if (sender == ChatSenderType.Admin)
-            return await telegram.ToUserAsync(conversation.UserId, $"💬 <b>Менеджер Випускник+</b>\n{TelegramNotifier.E(text)}");
+            return await telegram.ToUserAsync(conversation.UserId, $"💬 <b>Менеджер Випускник+</b>\n{TelegramNotifier.E(text)}", new TelegramButton("Відповісти", "chat"));
 
         var from = await db.TelegramAccounts.Where(a => a.UserId == conversation.UserId && a.Username != null).Select(a => a.Username).FirstOrDefaultAsync();
         await telegram.ToAdminsAsync("chats", $"💬 <b>{TelegramNotifier.E(conversation.UserFullName)}</b>{(from is null ? "" : $" @{from}")}\n{TelegramNotifier.E(text)}",

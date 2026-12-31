@@ -44,7 +44,8 @@ public class ShopBot(AppDbContext db, TelegramAccounts accounts, ShopAssistant a
         var (order, _) = await assistant.BuildOrderAsync(request.Items, request.Delivery, request.FullName, request.Phone, request.Payment, request.Email, request.Comment);
         order.GuestToken = account.GuestToken;
         order.ExpectedTotal = request.ExpectedTotal;
-        return await WithPaymentAsync(await orders.CreateAsync(BuyerId(account), order, OrderSource.Bot), account);
+        var created = await orders.CreateAsync(BuyerId(account), order, OrderSource.Bot);
+        return await WithPaymentAsync(await OwnAsync(account, created.Id), account); // with the name of the status, which a new order does not have
     }
 
     public async Task<List<OrderResponse>> OrdersAsync(long telegramId) => await OrdersAsync(await accounts.GetAsync(telegramId));

@@ -8,7 +8,7 @@ namespace VypusknykPlus.Application.Services.Telegram;
 
 /// <summary>
 /// A button under a message: an address or an action the bot knows. Actions:
-/// "o:{id}" the buyer's order, "ao:{number}" an order for an admin, "ap:{number}" record its payment, "ac:{conversation}" answer in the chat.
+/// "o:{id}" the buyer's order, "ao:{number}" an order for an admin, "ap:{number}" record its payment, "ac:{conversation}" answer in the chat, "chat" write to a manager.
 /// </summary>
 public record TelegramButton(string Text, string? Action = null, string? Url = null);
 public record TelegramFile(string Id, string Kind);

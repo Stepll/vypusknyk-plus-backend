@@ -257,6 +257,7 @@ public class TelegramTests : IDisposable
         await Hello();
         await Hello(Other);
         var made = await Order(expected: 170);
+        Assert.Equal("Прийнято", made.Order.Status);
         Assert.Equal((85m, true, null), (made.ToPay, made.Requisites!.IsTest, made.PageUrl));
         Assert.Equal(OrderSource.Bot, (await _db.Orders.SingleAsync()).Source);
         Assert.InRange((await _db.Orders.SingleAsync()).GuestToken!.Length, 32, 36); // the column of the order is no longer
