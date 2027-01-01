@@ -103,6 +103,53 @@ public class OrderPricingTests : IDisposable
         Assert.Equal(expected, p.LineTotal);
     }
 
+    private static CreateOrderItemRequest Designed(string material, int named, int qty, string text = "Випускник") => new()
+    {
+        Qty = qty, NamesData = named == 0 ? null : Names("", string.Join('\n', Enumerable.Repeat("Оля", named))),
+        RibbonCustomization = new() { MainText = text, Material = material, Color = "red", PrintType = "foil" },
+    };
+
+    private async Task Costs(int[] expected, params CreateOrderItemRequest[] items) =>
+        Assert.Equal(expected, (await _sut.PriceAsync(items)).Select(p => (int)p.LineTotal));
+
+    [Fact]
+    public async Task RibbonsOfOneFabric_AreCountedTogether()
+    {
+        _db.Products.Add(new Product { Id = 5, Name = "Стрічка сатинова", Price = 145, CategoryId = 1 });
+        _db.RibbonMaterials.Add(new RibbonMaterial { Id = 3, Slug = "silk" });
+        await _db.SaveChangesAsync();
+
+        // Girls and boys of one class, with different inscriptions
+        await Costs([80 * 12, 80 * 10], Designed("atlas", 12, 12, "Випускниця"), Designed("atlas", 10, 10));
+        await Costs([100 * 12, 100 * 7], Designed("atlas", 12, 12, "Випускниця"), Designed("atlas", 7, 7));
+        // One without a name counts too, a ready one and a designed one are the same fabric
+        await Costs([80 * 12, 48 * 8], Designed("atlas", 12, 12), new() { ProductId = 1, Qty = 8 });
+        // Named satin is cheaper from 10
+        await Costs([125 * 6, 145 * 4], Designed("satin", 6, 6), new() { ProductId = 5, Qty = 4 });
+        // Different fabrics do not add up
+        await Costs([100 * 12, 175 * 9, 100 * 8], Designed("atlas", 12, 12), Designed("satin", 9, 9), Designed("silk", 8, 8));
+    }
+
+    [Fact]
+    public async Task OnlyRibbonsThatCanBeOrdered_AreCounted()
+    {
+        _db.Products.AddRange(
+            new Product { Id = 6, Name = "Атласна стрічка без напису", Price = 10, CategoryId = 1 },
+            new Product { Id = 7, Name = "Стрічка біла", Price = 60, CategoryId = 1, Availability = ProductAvailability.OutOfStock });
+        await _db.SaveChangesAsync();
+        var priced = await _sut.PriceAsync([Designed("atlas", 12, 12), new() { ProductId = 6, Qty = 30 }, new() { ProductId = 7, Qty = 30 },
+            new() { ProductId = 2, Qty = 30 }, new() { Qty = 30, BadgeCustomization = new() { SizeId = 2, TextColorId = 1 } }]);
+        Assert.Equal((1200, 12), (priced[0].LineTotal, priced[0].Counted));
+        Assert.Equal([0, 0, 0, 0], priced.Skip(1).Select(p => p.Counted));
+    }
+
+    [Theory]
+    [InlineData("Стрічка «Випускник» біла САТИНОВА", "satin")]
+    [InlineData("Стрічка біла шовкова", "silk")]
+    [InlineData("Стрічка біла атласна", "atlas")]
+    [InlineData("Стрічка з вишивкою", "atlas")]
+    public void Fabric_IsReadFromTheName(string name, string fabric) => Assert.Equal(fabric, RibbonPrices.Fabric(name));
+
     [Fact]
     public async Task RibbonPrices_ComeFromSettings_AndNamesNeverMakeItCheaper()
     {

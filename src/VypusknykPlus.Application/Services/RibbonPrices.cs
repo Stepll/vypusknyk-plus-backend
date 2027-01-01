@@ -3,7 +3,7 @@ using VypusknykPlus.Application.Entities;
 
 namespace VypusknykPlus.Application.Services;
 
-/// <summary>Prices of one ribbon when the line has at least <paramref name="From"/> of them.</summary>
+/// <summary>Prices of one ribbon when the order has at least <paramref name="From"/> ribbons of its fabric.</summary>
 public record PriceTier(int From, decimal Plain, decimal Named);
 
 /// <summary>Ribbon prices from the "prices" settings. The shop has the same rules in ribbonPrice.ts, change them together.</summary>
@@ -48,7 +48,15 @@ public class RibbonPrices(IReadOnlyDictionary<string, string> settings)
     /// <summary>What one common ribbon with a name costs, of the same fabric as the ready one</summary>
     public decimal NamedPrice(string name) => Get(IsSatin(name) ? "price_satin_named" : "price_ribbon_named");
 
-    private static bool IsSatin(string name) => name.Contains("сатин", StringComparison.OrdinalIgnoreCase);
+    private static bool IsSatin(string name) => Fabric(name) == Satin;
+
+    /// <summary>Fabric of a ready ribbon. Ribbons of one fabric are counted together, whatever is written on them.</summary>
+    public static string Fabric(string name) =>
+        name.Contains("сатин", StringComparison.OrdinalIgnoreCase) ? Satin
+        : name.Contains("шовк", StringComparison.OrdinalIgnoreCase) ? "silk" : "atlas";
+
+    /// <summary>The same words as the slugs of materials in the constructor</summary>
+    public const string Satin = "satin";
 
     /// <summary>Names are printed only on ribbons, and not on those sold blank, in rolls or by the metre.</summary>
     public static bool TakesNames(string category, string name, IEnumerable<ProductAttribute> attributes) =>

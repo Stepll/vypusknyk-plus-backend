@@ -10,7 +10,8 @@ namespace VypusknykPlus.Application.Services;
 /// <param name="LineTotal">Price of the whole line.</param>
 /// <param name="Error">Why the item can't be ordered, or null.</param>
 /// <param name="Tiers">Prices by quantity, only for ribbons.</param>
-public record PricedItem(decimal BasePrice, decimal LineTotal, string? Error = null, List<PriceTier>? Tiers = null);
+/// <param name="Counted">How many ribbons of this fabric the whole order has: the price depends on it. 0 for other things.</param>
+public record PricedItem(decimal BasePrice, decimal LineTotal, string? Error = null, List<PriceTier>? Tiers = null, int Counted = 0);
 
 public interface IOrderPricingService
 {
@@ -34,47 +35,53 @@ public class OrderPricingService(AppDbContext db) : IOrderPricingService
     public async Task<List<PricedItem>> PriceAsync(IReadOnlyList<CreateOrderItemRequest> items)
     {
         var ribbons = new RibbonPrices(await db.AppSettings.Where(s => s.Key.StartsWith("price_")).ToDictionaryAsync(s => s.Key, s => s.Value));
-        var result = new List<PricedItem>(items.Count);
+        var found = new List<(CreateOrderItemRequest Item, decimal BasePrice, Ribbon? Ribbon, string? Error)>(items.Count);
         foreach (var item in items)
-            result.Add(await PriceItemAsync(item, ribbons));
-        return result;
-    }
-
-    private async Task<PricedItem> PriceItemAsync(CreateOrderItemRequest item, RibbonPrices ribbons)
-    {
-        var (basePrice, tiers, error) = item switch
         {
-            { ProductId: not null } => await ProductPriceAsync(item.ProductId.Value, CountNames(item.NamesData) > 0, ribbons),
-            { RibbonCustomization: not null } => await RibbonPriceAsync(item.RibbonCustomization, item.NamesData, ribbons),
-            { BadgeCustomization: not null } => NoTiers(await BadgePriceAsync(item.BadgeCustomization)),
-            { CertificateCustomization: not null } => NoTiers(await CertificatePriceAsync(item.CertificateCustomization)),
-            _ => (0m, null, "невідомий товар, додайте його в кошик ще раз"),
-        };
+            var (basePrice, ribbon, error) = item switch
+            {
+                { ProductId: not null } => await ProductPriceAsync(item.ProductId.Value, CountNames(item.NamesData) > 0, ribbons),
+                { RibbonCustomization: not null } => await RibbonPriceAsync(item.RibbonCustomization, item.NamesData, ribbons),
+                { BadgeCustomization: not null } => NotRibbon(await BadgePriceAsync(item.BadgeCustomization)),
+                { CertificateCustomization: not null } => NotRibbon(await CertificatePriceAsync(item.CertificateCustomization)),
+                _ => (0m, null, "невідомий товар, додайте його в кошик ще раз"),
+            };
+            found.Add((item, basePrice, ribbon, error));
+        }
 
-        if (error is not null) return new PricedItem(0, 0, error);
+        // A class takes «Випускник» and «Випускниця», these are two lines and one class
+        var counted = found.Where(f => f.Ribbon is not null).GroupBy(f => f.Ribbon!.Fabric).ToDictionary(g => g.Key, g => g.Sum(f => f.Item.Qty));
+        return found.ConvertAll(f =>
+        {
+            if (f.Error is not null) return new PricedItem(0, 0, f.Error);
 
-        var named = Math.Min(CountNames(item.NamesData), item.Qty);
-        if (tiers is null) return new PricedItem(basePrice, basePrice * item.Qty + NamedExtra * named);
+            var named = Math.Min(CountNames(f.Item.NamesData), f.Item.Qty);
+            if (f.Ribbon is null) return new PricedItem(f.BasePrice, f.BasePrice * f.Item.Qty + NamedExtra * named);
 
-        var price = RibbonPrices.For(tiers, item.Qty);
-        return new PricedItem(price.Plain, price.Named * named + price.Plain * (item.Qty - named), Tiers: tiers);
+            var qty = counted[f.Ribbon.Fabric];
+            var price = RibbonPrices.For(f.Ribbon.Tiers, qty);
+            return new PricedItem(price.Plain, price.Named * named + price.Plain * (f.Item.Qty - named), Tiers: f.Ribbon.Tiers, Counted: qty);
+        });
     }
 
-    private static (decimal, List<PriceTier>?, string?) NoTiers((decimal Price, string? Error) p) => (p.Price, null, p.Error);
+    private record Ribbon(string Fabric, List<PriceTier> Tiers);
 
-    private async Task<(decimal, List<PriceTier>?, string?)> ProductPriceAsync(long productId, bool named, RibbonPrices ribbons)
+    private static (decimal, Ribbon?, string?) NotRibbon((decimal Price, string? Error) p) => (p.Price, null, p.Error);
+
+    private async Task<(decimal, Ribbon?, string?)> ProductPriceAsync(long productId, bool named, RibbonPrices ribbons)
     {
         var product = await db.Products.Where(p => p.Id == productId)
             .Select(p => new { p.Name, p.Price, Category = p.Category.Name, p.Attributes, p.Availability }).FirstOrDefaultAsync();
         if (product is null) return (0, null, "товар більше недоступний");
         if (product.Availability == ProductAvailability.OutOfStock) return (0, null, "немає в наявності, приберіть цей товар");
-        if (RibbonPrices.TakesNames(product.Category, product.Name, product.Attributes)) return (product.Price, ribbons.Ready(product.Name, product.Price), null);
+        if (RibbonPrices.TakesNames(product.Category, product.Name, product.Attributes))
+            return (product.Price, new(RibbonPrices.Fabric(product.Name), ribbons.Ready(product.Name, product.Price)), null);
         return named && product.Category == RibbonPrices.RibbonCategory
             ? (0, null, "на цій стрічці імена не друкуємо, приберіть їх")
             : (product.Price, null, null);
     }
 
-    private async Task<(decimal, List<PriceTier>?, string?)> RibbonPriceAsync(RibbonCustomization r, NamesData? names, RibbonPrices ribbons)
+    private async Task<(decimal, Ribbon?, string?)> RibbonPriceAsync(RibbonCustomization r, NamesData? names, RibbonPrices ribbons)
     {
         var material = await db.RibbonMaterials.Where(m => m.IsActive && m.Slug == r.Material)
             .Select(m => (decimal?)m.PriceModifier).FirstOrDefaultAsync();
@@ -85,7 +92,7 @@ public class OrderPricingService(AppDbContext db) : IOrderPricingService
         var hasExtraText = !string.IsNullOrWhiteSpace(r.School)
             || !string.IsNullOrWhiteSpace(names?.Groups.FirstOrDefault()?.ClassName);
 
-        return (0, ribbons.Designed(r.Material == "satin", r.PrintType == "3d", hasExtraText, material.Value + color.Value), null);
+        return (0, new(r.Material, ribbons.Designed(r.Material == RibbonPrices.Satin, r.PrintType == "3d", hasExtraText, material.Value + color.Value)), null);
     }
 
     private async Task<(decimal, string?)> BadgePriceAsync(BadgeCustomization b)

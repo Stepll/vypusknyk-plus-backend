@@ -92,6 +92,14 @@ public class ShopAssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task Quote_SaysThatRibbonsAreCountedTogether()
+    {
+        static int Counted(JsonElement quote) => quote.GetProperty("items")[0].GetProperty("same_fabric_ribbons_in_order").GetInt32();
+        Assert.Equal(12, Counted(await Read(_sut.QuoteAsync([Ribbon(qty: 12)]))));
+        Assert.Equal(22, Counted(await Read(_sut.QuoteAsync([Ribbon(qty: 12), Ribbon(qty: 10)]))));
+    }
+
+    [Fact]
     public async Task Draft_CostsAsQuoted_AndWaitsForTheBuyer()
     {
         List<AssistantItem> items = [Ribbon(null, 3, "Коваль Олена", " Бондар  Іван "), new() { ProductId = 1, Quantity = 5 }];

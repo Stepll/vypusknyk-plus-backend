@@ -5,6 +5,8 @@ namespace VypusknykPlus.Application.Data;
 
 public static class AppSettingSeeder
 {
+    private const string RibbonsTogether = "Рахуємо разом усі стрічки замовлення з однієї тканини";
+
     public static async Task SeedAsync(AppDbContext db)
     {
         if (await db.AppSettings.AnyAsync()) return;
@@ -27,13 +29,13 @@ public static class AppSettingSeeder
             new() { Key = "price_ribbon_extra_text", Value = "20", Type = "number", Group = "prices", Label = "Школа або клас на атласній стрічці", Description = "Доплата, якщо немає імен", UpdatedAt = now },
             new() { Key = "price_ribbon_named", Value = "100", Type = "number", Group = "prices", Label = "Іменна атласна", UpdatedAt = now },
             new() { Key = "price_ribbon_named_bulk", Value = "80", Type = "number", Group = "prices", Label = "Іменна атласна, гуртом", UpdatedAt = now },
-            new() { Key = "price_ribbon_named_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Іменна атласна: гуртова ціна від, шт", UpdatedAt = now },
+            new() { Key = "price_ribbon_named_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Іменна атласна: гуртова ціна від, шт", Description = RibbonsTogether, UpdatedAt = now },
             new() { Key = "price_satin", Value = "90", Type = "number", Group = "prices", Label = "Сатинова стрічка", Description = "Без імені", UpdatedAt = now },
             new() { Key = "price_satin_bulk", Value = "70", Type = "number", Group = "prices", Label = "Сатинова стрічка, гуртом", UpdatedAt = now },
-            new() { Key = "price_satin_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Сатинова: гуртова ціна від, шт", UpdatedAt = now },
+            new() { Key = "price_satin_bulk_from", Value = "20", Type = "number", Group = "prices", Label = "Сатинова: гуртова ціна від, шт", Description = RibbonsTogether, UpdatedAt = now },
             new() { Key = "price_satin_named", Value = "175", Type = "number", Group = "prices", Label = "Іменна сатинова", UpdatedAt = now },
             new() { Key = "price_satin_named_bulk", Value = "125", Type = "number", Group = "prices", Label = "Іменна сатинова, гуртом", UpdatedAt = now },
-            new() { Key = "price_satin_named_bulk_from", Value = "10", Type = "number", Group = "prices", Label = "Іменна сатинова: гуртова ціна від, шт", UpdatedAt = now },
+            new() { Key = "price_satin_named_bulk_from", Value = "10", Type = "number", Group = "prices", Label = "Іменна сатинова: гуртова ціна від, шт", Description = RibbonsTogether, UpdatedAt = now },
 
             // payment: test account, UA00 is never a real one
             new() { Key = "payment_recipient", Value = "ТЕСТОВИЙ ОТРИМУВАЧ",                Type = "string", Group = "payment", Label = "Отримувач",      UpdatedAt = now },

@@ -23,6 +23,8 @@ public class ShopAssistant(
 
     // ─── Reading ──────────────────────────────────────────────────────────────
 
+    private const string CountedTogether = "Кількість для ціни рахуємо разом по всіх стрічках замовлення з однієї тканини, з різними написами теж. Атлас, сатин і шовк рахуємо окремо";
+
     public async Task<object> CatalogAsync(string? search, string? category)
     {
         var settings = await SettingsAsync("catalog_enabled", "Каталог тимчасово недоступний");
@@ -50,6 +52,7 @@ public class ShopAssistant(
                 description = brief ? null : p.Description, url = $"{Shop}/catalog/{p.Id}",
             }),
             terms = Terms(settings),
+            bulk_price = CountedTogether,
             custom_ribbons = "Стрічку з власним написом складайте через ribbon_options і quote",
             badges_and_certificates = $"Значки з фото й грамоти покупець складає сам: {Shop}/constructor",
         };
@@ -78,7 +81,7 @@ public class ShopAssistant(
             prices_uah = new
             {
                 atlas = Tiers(false, false, false), atlas_with_school_or_class = Tiers(false, false, true), atlas_3d = Tiers(false, true, false), satin = Tiers(true, false, false),
-                note = "Доплати за окремі кольори й матеріали вказано в extra_uah. Точну суму рахує quote",
+                note = CountedTogether + ". Доплати за окремі кольори й матеріали вказано в extra_uah. Точну суму рахує quote",
             },
             terms = Terms(settings),
         };
@@ -184,6 +187,8 @@ public class ShopAssistant(
             {
                 name = l.Name, quantity = l.Qty, names = NamesIn(l), total_uah = priced[n].LineTotal,
                 price_by_quantity = priced[n].Tiers is { Count: > 1 } tiers ? tiers.Select(t => new { from_quantity = t.From, without_name = t.Plain, with_name = t.Named }) : null,
+                // The quantity for price_by_quantity: the other ribbons count too
+                same_fabric_ribbons_in_order = priced[n].Tiers is { Count: > 1 } ? priced[n].Counted : (int?)null,
                 design = l.RibbonCustomization is { } r ? new
                 {
                     main_text = r.MainText, color = r.Color, material = r.Material, print_type = r.PrintType,
