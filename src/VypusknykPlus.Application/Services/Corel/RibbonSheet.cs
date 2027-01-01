@@ -135,10 +135,10 @@ public static class RibbonSheet
         var file = CdrFile.Blank();
         var page = new CdrPage(file);
         var maker = new CdrMaker(file, new(file));
-        var font = WorkshopFont.For(design.Font);
+        var font = WorkshopFont.For(design.Font, design.MainText);
         var main = font.Main(78 * unit);
 
-        var textWidth = FontWidths.Of(design.MainText, font.Name, font.Bold) * 78;
+        var textWidth = FontWidths.Of(design.MainText, font.Name, font.Bold) * 78 * font.Scale;
         var textLeft = leftWidth + emblemGap;
         var before = SvgShapes.Read(design.LeftEmblem, leftWidth, leftHeight);
         var after = design.RightEmblem is null ? [] : SvgShapes.Read(design.RightEmblem, rightWidth, rightHeight);
@@ -178,6 +178,6 @@ public static class RibbonSheet
         page.Replace(ready);
         file.Save(result);
 
-        double Width(string text) => FontWidths.Of(text, font.Name);
+        double Width(string text) => FontWidths.Of(text, font.SmallName);
     }
 }

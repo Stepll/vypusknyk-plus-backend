@@ -36,6 +36,11 @@ public class ProductResponse
     public List<string>? VariantColors { get; set; }
     /// <summary>The lowest price among these variants, without those out of stock</summary>
     public decimal? VariantPriceFrom { get; set; }
+    /// <summary>The other variants that a card shows in turn. Only in lists where one product stands for all of them</summary>
+    public List<VariantPreview>? VariantPreviews { get; set; }
     /// <summary>Whether names can be printed on it</summary>
     public bool TakesNames { get; set; }
 }
+
+/// <summary>What changes on a card of the catalog when it shows another variant</summary>
+public sealed record VariantPreview(long Id, string Name, string Description, string? Color, string? ImageUrl, bool PreviewWide, PreviewCrop? PreviewCrop);

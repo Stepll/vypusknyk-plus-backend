@@ -144,6 +144,28 @@ public class ProductSettingsTests
         Assert.Null(last.VariantCount);
     }
 
+    /// <summary>The card shows the others in turn: those that can be ordered, fit the filter and the shape of the card, and have a photo</summary>
+    [Fact]
+    public async Task Card_HasTheOtherVariantsToShow()
+    {
+        await Variants(1, 2, 3, 4, 5);
+        foreach (var id in new[] { 1, 2, 3, 4, 5 }) Change(id, p => (p.ImageKey, p.Color) = ($"{id}.jpg", id > 3 ? "white" : "blue"));
+        Change(2, p => p.Popular = true);
+        async Task<string> Others(string? color = null) => string.Join(' ',
+            (await Shop().GetAllAsync(new() { OnePerGroup = true, Color = color })).Items.Single().VariantPreviews!.Select(v => v.Id));
+
+        Assert.Equal("3 4 5 1", await Others());
+        Assert.Equal("5", await Others("white"));
+        Change(3, p => p.Availability = ProductAvailability.OutOfStock);
+        Change(4, p => p.ImageKey = null);
+        Assert.Equal("5 1", await Others());
+        Change(2, p => p.PreviewWide = true);
+        Change(1, p => p.PreviewWide = true);
+        Assert.Equal("1", await Others());
+        Change(2, p => p.ImageKey = null);
+        Assert.Equal("", await Others());
+    }
+
     [Fact]
     public async Task Related_ShowsOneVariantOfAGroup()
     {

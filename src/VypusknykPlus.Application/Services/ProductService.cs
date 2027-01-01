@@ -66,6 +66,7 @@ public class ProductService : IProductService
                 .ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt)
         };
         q = sorted.ThenBy(p => p.Id); // equal prices must not change places between pages
+        HashSet<long>? fitting = null; // the variants that the filter lets through
 
         if (query.OnePerCategory)
         {
@@ -83,6 +84,7 @@ public class ProductService : IProductService
                 .ThenBy(p => query.Sort?.ToLower() is "price-asc" or "price-desc" ? p.Price : 0)
                 .ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
                 .DistinctBy(p => p.VariantGroup).Select(p => p.Id).ToList();
+            fitting = [.. variants.Select(p => p.Id)];
             q = q.Where(p => p.VariantGroup == null || first.Contains(p.Id));
         }
 
@@ -103,7 +105,7 @@ public class ProductService : IProductService
 
         return new PagedResponse<ProductResponse>
         {
-            Items = query.OnePerGroup || query.OnePerCategory ? await WithVariantCountsAsync(products) : [.. products.Select(MapToResponse)],
+            Items = query.OnePerGroup || query.OnePerCategory ? await WithVariantsAsync(products, fitting) : [.. products.Select(MapToResponse)],
             Total = total,
             Page = page,
             PageSize = pageSize
@@ -151,11 +153,11 @@ public class ProductService : IProductService
             .Select(p => new { p.Id, p.VariantGroup }).ToListAsync();
         var ids = nearest.DistinctBy(p => p.VariantGroup ?? $"#{p.Id}").Take(4).Select(p => p.Id).ToList();
         var related = await WithCategories().Where(p => ids.Contains(p.Id)).ToListAsync();
-        return await WithVariantCountsAsync([.. related.OrderBy(p => ids.IndexOf(p.Id))]);
+        return await WithVariantsAsync([.. related.OrderBy(p => ids.IndexOf(p.Id))]);
     }
 
     /// <summary>For lists where one product stands for all its variants</summary>
-    private async Task<List<ProductResponse>> WithVariantCountsAsync(List<Product> products)
+    private async Task<List<ProductResponse>> WithVariantsAsync(List<Product> products, HashSet<long>? fitting = null)
     {
         var groups = products.Select(p => p.VariantGroup).OfType<string>().ToList();
         var variants = (await _db.Products.AsNoTracking().Where(p => p.VariantGroup != null && groups.Contains(p.VariantGroup))
@@ -172,6 +174,13 @@ public class ProductService : IProductService
                 response.VariantColors = ProductVariants.ChosenByColor(group) ? [.. group.Select(v => v.Color).OfType<string>().Distinct()] : [];
                 var inStock = group.Where(v => v.Availability != ProductAvailability.OutOfStock).ToList();
                 response.VariantPriceFrom = (inStock.Count > 0 ? inStock : group).Min(v => v.Price);
+                // The card keeps its shape, so a wide one shows only those with a wide preview. First go the ones added after it
+                response.VariantPreviews = p.ImageKey is null ? [] :
+                [
+                    .. inStock.Where(v => v.Id != p.Id && v.ImageKey is not null && (v.PreviewWide || !p.PreviewWide) && fitting?.Contains(v.Id) != false)
+                        .OrderBy(v => v.Id < p.Id).ThenBy(v => v.Id)
+                        .Select(v => new VariantPreview(v.Id, v.Name, v.Description, v.Color, _imageService.GetPublicUrl(v.ImageKey), v.PreviewWide, v.PreviewCrop)),
+                ];
                 return response;
             }),
         ];

@@ -375,6 +375,19 @@ public class CorelTests
         Assert.NotEqual(FontWidths.Of("Випускник", "немає"), FontWidths.Of("Випускник", printed)); // its letters are measured
     }
 
+    /// <summary>The workshop has no Ukrainian letters in the font with big curls, and names in it can't be read</summary>
+    [Theory]
+    [InlineData("Випускник 2027", "Copyist")]
+    [InlineData("Класний керівник", "ArtScript")]
+    public void FontWithCurls_IsOnlyForTextsItHasLettersFor(string text, string printed)
+    {
+        var result = new MemoryStream();
+        RibbonSheet.FromDesign(new(text, "Vypusk Swash", RibbonEmblems.Svg(2), null), [new RibbonPrint("Ім'я", "11-А", "Ліцей")], result);
+        Assert.Equal([printed, "ArtScript", "ArtScript", "ArtScript"],
+            Objects(result.ToArray()).Where(o => o.Text is not null).Select(o => o.Text!.Style["character"]!["latin"]!["font"]!.ToString()).OrderBy(font => font != printed));
+        Assert.NotEqual(FontWidths.Of("Випускник", "немає"), FontWidths.Of("Випускник", printed));
+    }
+
     /// <summary>Other emblems are drawn once more as in a mirror, 3D print has another picture there</summary>
     [Theory]
     [InlineData(false)]
