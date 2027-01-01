@@ -21,7 +21,7 @@ public sealed record WorkshopFont(string Name, bool Italic, bool Bold, bool Smal
         "Old Standard TT" => new("Clarendon Cn BT (Rus by me)", false, true, true), // the workshop has only the bold one
         "Vypusk Script" => new("ArtScript", false, false, false),
         "Vypusk Script Bold" or "Lobster" => new("Country Western Script Black", false, false, false),
-        "Vypusk Swash" when text.IndexOfAny(NotInCopyist.ToCharArray()) < 0 => new("Copyist", false, false, false) { SmallName = "ArtScript", Scale = 1.28 },
+        "Vypusk Swash" when text.IndexOfAny(NotInCopyist.ToCharArray()) < 0 => new("Copyist", false, false, false) { SmallName = "ArtScript", Scale = 1.38 },
         "Vypusk Swash" => new("ArtScript", false, false, false),
         "Cormorant Infant" => new("Gabriola", false, false, false),
         _ => new(family, false, false, false), // a script font already is as it should be

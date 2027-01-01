@@ -168,6 +168,7 @@ builder.Services.AddScoped<IChatRelay, ChatRelay>();
 builder.Services.AddScoped<IChatPush, SignalRChatPush>();
 
 // --- SignalR ---
+builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
 builder.Services.AddSignalR();
 
 // --- Tools for AI assistants of buyers ---
@@ -317,6 +318,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapHealthChecks("/healthz");
+// Only the public list of products: it is long, and has nothing secret that could be guessed by its compressed size
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/v1/products"), products => products.UseResponseCompression());
+
 app.UseCors("AllowFrontend");
 app.UseRateLimiter();
 app.UseAuthentication();
