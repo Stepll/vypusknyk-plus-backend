@@ -24,4 +24,9 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.7.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Services/Corel/blank.cdr" LogicalName="blank.cdr" />
+    <EmbeddedResource Include="Services/Corel/font-widths.json" LogicalName="font-widths.json" />
+  </ItemGroup>
+
 </Project>

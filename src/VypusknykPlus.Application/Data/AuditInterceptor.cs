@@ -24,11 +24,13 @@ public class AuditInterceptor : SaveChangesInterceptor
         typeof(RibbonFont), typeof(RibbonPrintType), typeof(RibbonEmblem),
         typeof(ConstructorIncompatibility), typeof(ConstructorForcedText),
         typeof(Promotion), typeof(PromoCode), typeof(UserTask), typeof(OrderPayment),
+        typeof(CorelFile), typeof(CorelTemplate),
     ];
 
     private static readonly HashSet<string> ExcludedFields =
     [
-        "IsDeleted", "IsRemoved", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt", "SavedDelivery", "TelegramId", "AdClick"
+        "IsDeleted", "IsRemoved", "CreatedAt", "UpdatedAt", "PasswordHash", "LastLoginAt", "SavedDelivery", "TelegramId", "AdClick",
+        "StorageKey", "ObjectIds", "NameObjectId", "ClassObjectId", "SchoolObjectId"
     ];
 
     private static readonly JsonSerializerOptions JsonOpts = new()

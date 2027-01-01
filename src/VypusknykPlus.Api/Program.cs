@@ -131,6 +131,7 @@ builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IProductSheetService, ProductSheetService>();
 builder.Services.AddScoped<IProductPriceService, ProductPriceService>();
+builder.Services.AddScoped<ICorelService, CorelService>();
 builder.Services.AddScoped<IAdminAuthService, AdminAuthService>();
 builder.Services.AddScoped<IAdminMcpTokenService, AdminMcpTokenService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();

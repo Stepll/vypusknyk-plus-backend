@@ -17,9 +17,11 @@ public class AdminOrdersController : ControllerBase
     private readonly IAdminService _admin;
     private readonly IOrderPaymentService _payments;
     private readonly IOrderService _orders;
+    private readonly ICorelService _corel;
 
-    public AdminOrdersController(IAdminService admin, IOrderPaymentService payments, IOrderService orders)
+    public AdminOrdersController(IAdminService admin, IOrderPaymentService payments, IOrderService orders, ICorelService corel)
     {
+        _corel = corel;
         _admin = admin;
         _payments = payments;
         _orders = orders;
@@ -45,6 +47,10 @@ public class AdminOrdersController : ControllerBase
         var order = await _admin.GetOrderAsync(id);
         return order is null ? NotFound() : Ok(order);
     }
+
+    /// <summary>A CorelDRAW file with a ribbon for every name</summary>
+    [HttpGet("{id:long}/items/{itemId:long}/corel")]
+    public async Task<CorelFileResult> GetCorel(long id, long itemId) => new(await _corel.ForOrderItemAsync(id, itemId));
 
     [HttpPatch("{id:long}/status")]
     public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateOrderStatusRequest request)

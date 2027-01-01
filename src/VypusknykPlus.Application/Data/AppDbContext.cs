@@ -65,6 +65,9 @@ public class AppDbContext : DbContext
     public DbSet<RibbonPrintType> RibbonPrintTypes => Set<RibbonPrintType>();
     public DbSet<RibbonEmblem> RibbonEmblems => Set<RibbonEmblem>();
 
+    public DbSet<CorelFile> CorelFiles => Set<CorelFile>();
+    public DbSet<CorelTemplate> CorelTemplates => Set<CorelTemplate>();
+
     public DbSet<ConstructorIncompatibility> ConstructorIncompatibilities => Set<ConstructorIncompatibility>();
     public DbSet<ConstructorIncompatibilityTarget> ConstructorIncompatibilityTargets => Set<ConstructorIncompatibilityTarget>();
     public DbSet<ConstructorForcedText> ConstructorForcedTexts => Set<ConstructorForcedText>();

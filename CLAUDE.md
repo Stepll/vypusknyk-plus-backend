@@ -30,6 +30,7 @@ src/
 │   │   ├── AdminOrdersController.cs
 │   │   ├── AdminProductsController.cs
 │   │   ├── AdminDesignsController.cs
+│   │   ├── AdminCorelController.cs       # файли CorelDRAW і шаблони з них
 │   │   ├── AdminAdminsController.cs
 │   │   ├── AdminWarehouseController.cs   # GET stats/categories/subcategories/products, POST transactions/products
 │   │   ├── AdminDeliveriesController.cs  # GET/POST deliveries, receive item, receive-all (→204)
@@ -309,6 +310,16 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 
 **Товари через MCP** (`ProductAssistant`, право `products`): `products`, `product_fields` (категорії, набори характеристик), `preview_products`, `save_products`. Перевірка й збереження ті самі, що для Excel: перелік перетворюється на таблицю для `ProductSheetService`. `preview_products` нічого не зберігає й віддає `preview_id` (3 години в пам'яті, лише для того самого адміна), `save_products` приймає тільки його: зберігається саме те, на що людина погодилась. Якщо товари за цей час змінилися, показує новий перегляд. Нові товари завжди приховані, статусу серед полів немає навмисно: відкриває товар людина. Фото за посиланнями додаються частинами (до 20 або 20 секунд за виклик), далі той самий виклик ще раз. Нове поле товару: додати в `AssistantProduct` і в `ToSheet`.
 
+**Файли CorelDRAW** (`CorelService`, `Services/Corel/`, `/api/v1/admin/corel`, право `products`): адмін завантажує `.cdr` із шаблонами (до 14 МБ), обводить на картинці аркуша стрічку, і вона стає шаблоном (`CorelTemplate`: об'єкти файлу та які написи є іменем, класом і школою). Файли й картинки лежать у закритому сховищі (`IPrivateFiles`, ключі `corel/…`), картинка одразу стиснена.
+- Ендпоінти: `GET|POST files`, `GET|PUT|DELETE files/{id}`, `GET files/{id}/picture`, `GET|POST templates`, `PUT|DELETE templates/{id}`, `GET templates/{id}/picture|example`, `PUT products/{id}` (`templateId`, `namedTemplateId`). Готовий файл: `GET /admin/orders/{id}/items/{itemId}/corel` і `GET /admin/designs/{id}/corel`.
+- Товар має два шаблони: `CorelTemplateId` (замовлення без імен) і `CorelNamedTemplateId` (з іменами). Якщо вибрано один, він іде на всі замовлення. Чого з імені, класу й школи в шаблоні немає, дописується Georgia над написом або під ним. Стрічка з конструктора шаблону не потребує: `RibbonSheet` складає її на порожньому аркуші (`blank.cdr`).
+- `hasCorel` у позиції замовлення: `true` файл буде, `false` стрічка з каталогу без шаблону, немає поля в інших товарів.
+- Заміна файлу (`PUT files/{id}`) лишає шаблони: номери об'єктів (`usdn`) у Corel після збереження ті самі. Чиїх об'єктів у новому файлі немає, повертаються в `broken`.
+- **Формат**: `.cdr` це zip, усередині `content/root.dat` і дерево RIFF. `CdrFile` розбирає його й складає назад, `CdrPage` читає й замінює об'єкти аркуша, `CdrMaker` робить нові, `CdrPicture` малює SVG. Перший об'єкт у файлі лежить зверху. Напрямні (вид 22) живуть на майстер-сторінці, сторонні об'єкти звідти `Replace` прибирає. Копії об'єкта потрібні і новий `spnd`, і новий номер у `txsm`. Corel показує лише 22 м від центру, тому кожні 100 стрічок починається нова колонка.
+- Емблеми конструктора без своїх SVG беруться з `RibbonEmblems`. У завантажених SVG у файл ідуть лише залиті фігури: емблема з самих ліній вийде порожньою.
+- Ширина написів рахується за `font-widths.json`, новий шрифт конструктора треба додати туди, інакше рахує як для Georgia. Шрифти мають стояти на комп'ютері, де відкривають файл (Georgia, Times New Roman, Great Vibes), інакше Corel попередить і підставить інші.
+- Після зміни в цьому коді відкрити готовий файл у CorelDRAW: тести перевіряють лише те, що файл читається назад. Файлів майстерні в репозиторій не додавати, він відкритий.
+
 **Завантаження за чужим посиланням** — лише через `IRemoteImages`: він не з'єднується з внутрішніми адресами сервера (база, MinIO, інші проєкти). Звичайний `HttpClient` для адрес, які вписала людина, не брати.
 
 ### Адміни та Ролі
@@ -451,7 +462,7 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 |-------|------|------|
 | GET | /api/v1/admin/audit-logs | Журнал дій адмінів (?entityTypes[], entityId, adminId, action, from, to, page, pageSize) |
 
-**TrackedTypes (25):** Order, Product, User, Admin, Role, Delivery, Supplier, ProductCategory, ProductSubcategory, StockProduct, DeliveryMethod, PaymentMethod, OrderStatus, NotificationTriggerConfig, + 6 ribbon types + ConstructorIncompatibility + ConstructorForcedText + Promotion + PromoCode + UserTask
+**TrackedTypes (27):** Order, Product, User, Admin, Role, Delivery, Supplier, ProductCategory, ProductSubcategory, StockProduct, DeliveryMethod, PaymentMethod, OrderStatus, NotificationTriggerConfig, + 6 ribbon types + ConstructorIncompatibility + ConstructorForcedText + Promotion + PromoCode + UserTask + CorelFile + CorelTemplate
 **Excluded fields:** PasswordHash, IsDeleted, CreatedAt, UpdatedAt
 **adminId=null** → система; **adminId=0** → Super Admin (немає рядка в Admins)
 

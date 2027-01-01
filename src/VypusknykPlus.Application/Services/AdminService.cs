@@ -147,7 +147,14 @@ public class AdminService : IAdminService
 
         var response = MapOrder(order);
         response.Parcel = ParcelEstimate.Of([.. order.Items.Select(i => (i.Name, ProductOf(i.ProductId), i.Quantity))]);
-        foreach (var item in response.Items) item.Sku = ProductOf(item.ProductId)?.Sku;
+        var ribbons = await _db.ProductCategories.Where(c => c.Name == CorelService.RibbonCategory).Select(c => c.Id).ToListAsync();
+        foreach (var item in response.Items)
+        {
+            var product = ProductOf(item.ProductId);
+            item.Sku = product?.Sku;
+            item.HasCorel = item.RibbonCustomization is not null || product is { CorelTemplateId: not null } or { CorelNamedTemplateId: not null } ? true
+                : product is not null && ribbons.Contains(product.CategoryId) ? false : null;
+        }
         return response;
     }
 
@@ -967,6 +974,8 @@ public class AdminService : IAdminService
         VariantGroup = p.VariantGroup,
         Package = new() { WeightGrams = p.WeightGrams, LengthCm = p.PackageLengthCm, WidthCm = p.PackageWidthCm, HeightCm = p.PackageHeightCm },
         IsDeleted = p.IsDeleted,
+        CorelTemplateId = p.CorelTemplateId,
+        CorelNamedTemplateId = p.CorelNamedTemplateId,
         IsRemoved = p.IsRemoved,
         CreatedAt = p.CreatedAt,
         UpdatedAt = p.UpdatedAt,

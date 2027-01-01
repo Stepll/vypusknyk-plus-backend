@@ -30,6 +30,8 @@ public class AdminProductDetailResponse
     /// <summary>All products of the group with this one, empty without a group</summary>
     public List<ProductVariantResponse> Variants { get; set; } = [];
     public ProductPackage Package { get; set; } = new();
+    public long? CorelTemplateId { get; set; }
+    public long? CorelNamedTemplateId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<ProductImageResponse> Images { get; set; } = [];

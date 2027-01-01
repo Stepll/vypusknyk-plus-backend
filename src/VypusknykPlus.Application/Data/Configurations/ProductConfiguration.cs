@@ -44,6 +44,9 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.PackageWidthCm).HasPrecision(5, 1);
         builder.Property(p => p.PackageHeightCm).HasPrecision(5, 1);
 
+        builder.HasOne<CorelTemplate>().WithMany().HasForeignKey(p => p.CorelTemplateId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<CorelTemplate>().WithMany().HasForeignKey(p => p.CorelNamedTemplateId).OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(p => p.CategoryId);
 
         builder.HasData(GetSeedProducts());

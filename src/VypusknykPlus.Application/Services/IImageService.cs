@@ -12,6 +12,9 @@ public interface IImageService
     /// </summary>
     Task<string> UploadProductImageAsync(long productId, Stream imageStream, string contentType, CancellationToken ct = default);
 
+    /// <summary>The content of a small file with text, such as an SVG</summary>
+    Task<string> ReadTextAsync(string objectKey, CancellationToken ct = default);
+
     /// <summary>
     /// Delete an object by its key. Silently no-ops if the object does not exist.
     /// </summary>

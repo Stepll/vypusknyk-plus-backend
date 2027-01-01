@@ -14,8 +14,9 @@ namespace VypusknykPlus.Api.Controllers;
 public class AdminDesignsController : ControllerBase
 {
     private readonly IAdminService _admin;
+    private readonly ICorelService _corel;
 
-    public AdminDesignsController(IAdminService admin) => _admin = admin;
+    public AdminDesignsController(IAdminService admin, ICorelService corel) => (_admin, _corel) = (admin, corel);
 
     [HttpGet]
     public async Task<ActionResult<PagedResponse<AdminSavedDesignResponse>>> GetAll(
@@ -32,6 +33,10 @@ public class AdminDesignsController : ControllerBase
         if (result is null) return NotFound();
         return Ok(result);
     }
+
+    /// <summary>A CorelDRAW file with a ribbon for every name</summary>
+    [HttpGet("{id:long}/corel")]
+    public async Task<CorelFileResult> GetCorel(long id) => new(await _corel.ForDesignAsync(id));
 
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)

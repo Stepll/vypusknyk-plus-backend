@@ -847,6 +847,91 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("ConstructorIncompatibilityTargets");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.CorelFile", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CorelFiles");
+                });
+
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.CorelTemplate", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ClassObjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("FileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("NameObjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long[]>("ObjectIds")
+                        .IsRequired()
+                        .HasColumnType("bigint[]");
+
+                    b.Property<long?>("SchoolObjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("CorelTemplates");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.CustomerEmail", b =>
                 {
                     b.Property<long>("Id")
@@ -1566,6 +1651,12 @@ namespace VypusknykPlus.Application.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<long?>("CorelNamedTemplateId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CorelTemplateId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1645,6 +1736,10 @@ namespace VypusknykPlus.Application.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CorelNamedTemplateId");
+
+                    b.HasIndex("CorelTemplateId");
 
                     b.HasIndex("Sku")
                         .IsUnique();
@@ -3956,6 +4051,17 @@ namespace VypusknykPlus.Application.Migrations
                     b.Navigation("Rule");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.CorelTemplate", b =>
+                {
+                    b.HasOne("VypusknykPlus.Application.Entities.CorelFile", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("File");
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.CustomerEmail", b =>
                 {
                     b.HasOne("VypusknykPlus.Application.Entities.Order", "Order")
@@ -4476,6 +4582,16 @@ namespace VypusknykPlus.Application.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("VypusknykPlus.Application.Entities.CorelTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("CorelNamedTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("VypusknykPlus.Application.Entities.CorelTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("CorelTemplateId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("VypusknykPlus.Application.Entities.ProductSubcategory", "Subcategory")
                         .WithMany("Products")

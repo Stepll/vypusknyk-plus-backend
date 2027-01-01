@@ -46,6 +46,16 @@ public class ImageService : IImageService
         return await UploadAsync(objectKey, imageStream, contentType, ct);
     }
 
+    public async Task<string> ReadTextAsync(string objectKey, CancellationToken ct = default)
+    {
+        using var content = new MemoryStream();
+        await _minio.GetObjectAsync(new GetObjectArgs().WithBucket(_settings.BucketName).WithObject(objectKey)
+            .WithCallbackStream((stream, token) => stream.CopyToAsync(content, token)), ct);
+        content.Position = 0;
+        using var reader = new StreamReader(content);
+        return await reader.ReadToEndAsync(ct);
+    }
+
     public async Task DeleteAsync(string objectKey, CancellationToken ct = default)
     {
         try

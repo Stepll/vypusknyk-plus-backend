@@ -16,6 +16,8 @@ public class AdminOrderItemResponse
     public RibbonCustomization? RibbonCustomization { get; set; }
     public BadgeCustomization? BadgeCustomization { get; set; }
     public CertificateCustomization? CertificateCustomization { get; set; }
+    /// <summary>Whether a CorelDRAW file can be made: false for a ribbon whose product has no template, null for other goods. Only in the details of an order</summary>
+    public bool? HasCorel { get; set; }
 }
 
 public class AdminOrderResponse

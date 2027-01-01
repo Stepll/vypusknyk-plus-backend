@@ -30,6 +30,10 @@ public class Product
     public decimal? PackageLengthCm { get; set; }
     public decimal? PackageWidthCm { get; set; }
     public decimal? PackageHeightCm { get; set; }
+    /// <summary>What to print it from when the order has no names</summary>
+    public long? CorelTemplateId { get; set; }
+    /// <summary>The same for ribbons with names: the inscription stands lower there</summary>
+    public long? CorelNamedTemplateId { get; set; }
 
     public ProductCategory Category { get; set; } = null!;
     public ProductSubcategory? Subcategory { get; set; }
