@@ -21,6 +21,11 @@ public class AdminDashboardController : ControllerBase
     [HttpGet("metrics")]
     public async Task<ActionResult<MetricsResponse>> GetMetrics([FromQuery] DateOnly from, [FromQuery] DateOnly to) => Ok(await _metrics.GetAsync(from, to));
 
+    /// <summary>Apart from the metrics: it waits for Google and may fail.</summary>
+    [HttpGet("search")]
+    public async Task<ActionResult<GoogleSearchResponse>> GetSearch([FromServices] IGoogleSearch search, [FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct) =>
+        Ok(await search.GetAsync(from, to, ct));
+
     [HttpGet]
     public async Task<ActionResult<DashboardResponse>> Get()
     {

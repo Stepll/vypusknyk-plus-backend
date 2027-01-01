@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using VypusknykPlus.Application.Services;
-using VypusknykPlus.Application.Services.Ads;
 
 namespace VypusknykPlus.Api.Middleware;
 
@@ -41,7 +40,7 @@ public class ExceptionHandlingMiddleware
         KeyNotFoundException => HttpStatusCode.NotFound,
         TooManyRequestsException => HttpStatusCode.TooManyRequests,
         ForbiddenException => HttpStatusCode.Forbidden,
-        NovaPoshtaException or GoogleAdsException => HttpStatusCode.ServiceUnavailable,
+        NovaPoshtaException or GoogleException => HttpStatusCode.ServiceUnavailable,
         UnauthorizedAccessException => HttpStatusCode.Unauthorized,
         _ => HttpStatusCode.InternalServerError
     };

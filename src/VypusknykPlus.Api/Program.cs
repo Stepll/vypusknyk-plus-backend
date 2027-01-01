@@ -55,7 +55,9 @@ builder.Services.AddHttpClient<INovaPoshtaService, NovaPoshtaService>(c => c.Tim
 // No request logging: the check URL contains the buyer's Google token
 builder.Services.AddHttpClient<IGoogleAccounts, GoogleAccounts>(c => c.Timeout = TimeSpan.FromSeconds(10)).RemoveAllLoggers();
 // No request logging: the sign-in request contains a signed token
-builder.Services.AddHttpClient<IGoogleAds, GoogleAds>(c => c.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
+builder.Services.AddHttpClient<IGoogleServiceAccount, GoogleServiceAccount>(c => c.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
+builder.Services.AddScoped<IGoogleAds, GoogleAds>();
+builder.Services.AddScoped<IGoogleSearch, GoogleSearch>();
 builder.Services.AddScoped<IAdsService, AdsService>();
 builder.Services.AddHttpClient<IHumanCheck, HumanCheck>(c => c.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
 builder.Services.AddHttpClient<IRemoteImages, RemoteImages>(c =>

@@ -57,3 +57,23 @@ public class MetricsNames
     public long ListsWithProblems { get; set; }
     public long Problems { get; set; }
 }
+
+public class GoogleSearchResponse
+{
+    public GoogleSearchRow Total { get; set; } = new();
+    /// <summary>Google hides rare searches, so they give less than the total.</summary>
+    public List<GoogleSearchRow> Queries { get; set; } = [];
+    public List<GoogleSearchRow> Pages { get; set; } = [];
+}
+
+public class GoogleSearchRow
+{
+    /// <summary>The search or the address of the page.</summary>
+    public string Text { get; set; } = string.Empty;
+    /// <summary>Name of the product when it is a product page.</summary>
+    public string? Product { get; set; }
+    public long Clicks { get; set; }
+    public long Impressions { get; set; }
+    /// <summary>Average place in the results, 1 is the top.</summary>
+    public double Position { get; set; }
+}

@@ -11,6 +11,7 @@ using Moq;
 using VypusknykPlus.Application.Data;
 using VypusknykPlus.Application.DTOs.Admin;
 using VypusknykPlus.Application.Entities;
+using VypusknykPlus.Application.Services;
 using VypusknykPlus.Application.Services.Ads;
 using Xunit;
 
@@ -239,7 +240,8 @@ public class AdsTests : IDisposable
         {
             ["GoogleAds:CustomerId"] = "123-456-7890", ["GoogleAds:Key"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(key)),
         } : []).Build();
-        return new GoogleAds(new HttpClient(api), config, new MemoryCache(new MemoryCacheOptions()), NullLogger<GoogleAds>.Instance);
+        var account = new GoogleServiceAccount(new HttpClient(api), config, new MemoryCache(new MemoryCacheOptions()), NullLogger<GoogleServiceAccount>.Instance);
+        return new GoogleAds(account, config, NullLogger<GoogleAds>.Instance);
     }
 
     [Fact]
@@ -260,7 +262,7 @@ public class AdsTests : IDisposable
             """{"error":{"details":[{"errors":[{"errorCode":{"criterionError":"KEYWORD_HAS_INVALID_CHARS"},"message":"Bad","trigger":{"stringValue":"стрічки!"}}]}]}}""");
         Assert.Equal("Google не прийняв: У ключових словах є недозволені символи («стрічки!»)",
             (await Assert.ThrowsAsync<ArgumentException>(() => Client(refused).SearchAsync("SELECT"))).Message);
-        await Assert.ThrowsAsync<GoogleAdsException>(() => Client(new FakeApi(HttpStatusCode.BadGateway, "<html>")).SearchAsync("SELECT"));
-        await Assert.ThrowsAsync<GoogleAdsException>(() => Client(new FakeApi(HttpStatusCode.OK, "{}"), connected: false).SearchAsync("SELECT"));
+        await Assert.ThrowsAsync<GoogleException>(() => Client(new FakeApi(HttpStatusCode.BadGateway, "<html>")).SearchAsync("SELECT"));
+        await Assert.ThrowsAsync<GoogleException>(() => Client(new FakeApi(HttpStatusCode.OK, "{}"), connected: false).SearchAsync("SELECT"));
     }
 }
