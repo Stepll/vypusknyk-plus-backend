@@ -21,6 +21,7 @@ public class CustomerNotifierTests
         _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "50%", Slug = PaymentMethod.Prepay50 });
         _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "Укрпошта", Slug = "ukrposhta" });
         _db.Users.AddRange(new User { Id = 1, FullName = "a", Email = "account@example.com" }, new User { Id = 2, FullName = "b", IsGuest = true });
+        _db.DeliveryMethods.Add(new DeliveryMethod { Id = 3, Name = "Самовивіз у Вінниці", Slug = Pickup.Slug });
         Add(7, "buyer@example.com", 2);
         Add(8, null, 1);
         Add(9, null, 2);
@@ -30,7 +31,7 @@ public class CustomerNotifierTests
         _email.Setup(e => e.SendRawEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
             .Callback((string to, string subject, string body) => _sent.Add((to, subject, body))).Returns(Task.CompletedTask);
         var settings = new Mock<IAppSettingsService>();
-        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["production_days"] = "9" });
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["production_days"] = "9", [Pickup.PlaceSetting] = "вул. <Тестова>, 1" });
         _sut = new CustomerNotifier(_db, _email.Object, settings.Object, Options.Create(new EmailSettings { FrontendUrl = "https://shop/" }), _telegram.Object);
     }
 
@@ -88,6 +89,27 @@ public class CustomerNotifierTests
         Assert.Contains("barcode=0500123456789", _sent[1].Body);
         Assert.DoesNotContain("менеджера", _sent[1].Body);
         Assert.Contains("barcode=0500123456780", _sent[2].Body);
+    }
+
+    [Fact]
+    public async Task Pickup_TellsWhereToComeAndWhatToPay()
+    {
+        (await _db.Orders.FirstAsync(o => o.Id == 7)).DeliveryMethodId = 3;
+        await _db.SaveChangesAsync();
+
+        await _sut.OrderPlacedAsync(7);
+        _email.Verify(e => e.SendOrderConfirmationEmailAsync("buyer@example.com", It.Is<OrderEmail>(o => o.PickupPlace == "вул. <Тестова>, 1")), Times.Once);
+        await _sut.PaymentReceivedAsync(7, 1);
+        await _sut.StatusChangedAsync(7, "Виробництво");
+        await _sut.StatusChangedAsync(7, "Відправлено");
+        await _sut.StatusChangedAsync(7, "Відправлено");
+
+        Assert.Equal(3, _sent.Count);
+        Assert.All(_sent, s => Assert.DoesNotContain("накладним", s.Body));
+        Assert.All(_sent, s => Assert.DoesNotContain("осилк", s.Body));
+        Assert.Contains("готове", _sent[2].Subject);
+        Assert.Contains("Вінниця, вул. &lt;Тестова&gt;, 1", _sent[2].Body);
+        Assert.Contains("750 грн", _sent[2].Body);
     }
 
     [Theory]

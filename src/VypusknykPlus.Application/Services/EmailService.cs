@@ -86,11 +86,12 @@ public class EmailService : IEmailService
         var requisites = o.Requisites?.ToHtml(o.OrderNumber) ?? "<p>Реквізити надішле менеджер, коли підтвердить замовлення.</p>";
         var note = o.PaymentSlug switch
         {
-            PaymentMethod.Prepay50 => $"<p>Передоплата: <strong>{prepayment:0.##} грн</strong>, решта {o.Total - prepayment:0.##} грн накладним платежем при отриманні.</p>{requisites}",
+            PaymentMethod.Prepay50 => $"<p>Передоплата: <strong>{prepayment:0.##} грн</strong>, решта {o.Total - prepayment:0.##} грн {(o.PickupPlace is null ? "накладним платежем " : "")}при отриманні.</p>{requisites}",
             PaymentMethod.Prepay100 => requisites,
             _ => "",
         };
-        var delivery = o.FreeDelivery ? "<p>Доставка: <strong>безкоштовно</strong></p>" : "";
+        var delivery = o.PickupPlace is { } place ? $"<p>Самовивіз: {Pickup.City}, {WebUtility.HtmlEncode(place)}</p>"
+            : o.FreeDelivery ? "<p>Доставка: <strong>безкоштовно</strong></p>" : "";
 
         return $"""
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -101,7 +102,7 @@ public class EmailService : IEmailService
                 {delivery}
                 <p>Оплата: {WebUtility.HtmlEncode(o.PaymentName)}</p>
                 {note}
-                <p>Ми повідомимо вас, коли замовлення буде готове до відправки.</p>
+                <p>Ми повідомимо вас, коли замовлення буде готове{(o.PickupPlace is null ? " до відправки" : " і його можна буде забрати")}.</p>
                 <p style="color: #666; font-size: 14px; margin-top: 30px;">
                     Дякуємо за замовлення!<br/>Команда Випускник+
                 </p>

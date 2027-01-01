@@ -19,6 +19,7 @@ public static class AppSettingSeeder
             new() { Key = "production_days_from",    Value = "1",     Type = "number",  Group = "orders",      Label = "Термін виготовлення, від",              Description = "Робочих днів, коли роботи мало", UpdatedAt = now },
             new() { Key = "production_days",         Value = "5",     Type = "number",  Group = "orders",      Label = "Термін виготовлення, до",               Description = "Робочих днів, коли роботи багато. На сайті буде «від–до», наприклад 1–5", UpdatedAt = now },
             new() { Key = "production_days_peak",    Value = "5",     Type = "number",  Group = "orders",      Label = "Термін виготовлення в сезон",           Description = "Робочих днів. Показується замість «від–до», коли ввімкнено режим сезонного навантаження", UpdatedAt = now },
+            new() { Key = "pickup_place",            Value = "",      Type = "string",  Group = "orders",      Label = "Самовивіз: адреса й години",            Description = "Вулиця, будинок, дні й години. Бачить лише покупець, який замовив із самовивозом. Поки порожньо, пишемо «адресу й час повідомить менеджер»", UpdatedAt = now },
 
             // prices
             new() { Key = "price_ribbon", Value = "60", Type = "number", Group = "prices", Label = "Атласна стрічка", Description = "Друк фольгою чи плівкою, без імені", UpdatedAt = now },

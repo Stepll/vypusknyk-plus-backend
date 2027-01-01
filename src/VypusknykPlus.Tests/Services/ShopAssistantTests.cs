@@ -71,6 +71,27 @@ public class ShopAssistantTests : IDisposable
         new() { Method = "nova-poshta", City = "Київ", Branch = "Відділення №1", BranchRef = Guid.NewGuid() }, "Коваль Олена", phone, payment, null, null, "1.2.3.4"));
 
     [Fact]
+    public async Task Pickup_IsOfferedWhenItIsOn_AndNeedsNoAddress()
+    {
+        string Delivery(JsonElement quote) => quote.GetProperty("delivery").GetString()!;
+        Assert.DoesNotContain("Вінниці", Delivery(await Read(_sut.QuoteAsync([Ribbon(qty: 2)]))));
+        _db.DeliveryMethods.Add(new DeliveryMethod { Id = 3, Name = "Самовивіз у Вінниці", Slug = Pickup.Slug, IsEnabled = true });
+        await _db.SaveChangesAsync();
+        Assert.Contains("у Вінниці можна забрати самому", Delivery(await Read(_sut.QuoteAsync([Ribbon(qty: 2)]))), StringComparison.OrdinalIgnoreCase);
+
+        await _sut.CreateDraftAsync([Ribbon(qty: 2)], new() { Method = "pickup" }, "Коваль Олена", Phone, "prepay-50", null, null, "1.2.3.4");
+        var order = await _db.Orders.SingleAsync();
+        Assert.Equal((3, "Вінниця"), (order.DeliveryMethodId, order.Delivery.City));
+
+        _settings[Pickup.PlaceSetting] = "вул. Тестова, 1";
+        _db.OrderStatuses.Add(new OrderStatus { Id = 3, Name = "Відправлено" });
+        order.StatusId = 3;
+        await _db.SaveChangesAsync();
+        var status = await Read(_sut.OrderStatusAsync(order.OrderNumber, Phone));
+        Assert.Equal(("Готове, можна забирати", "вул. Тестова, 1"), (status.GetProperty("status").GetString(), status.GetProperty("pickup_place").GetString()));
+    }
+
+    [Fact]
     public async Task Draft_CostsAsQuoted_AndWaitsForTheBuyer()
     {
         List<AssistantItem> items = [Ribbon(null, 3, "Коваль Олена", " Бондар  Іван "), new() { ProductId = 1, Quantity = 5 }];

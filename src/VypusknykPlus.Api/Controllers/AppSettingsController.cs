@@ -15,6 +15,8 @@ public class AppSettingsController(IAppSettingsService appSettings, IOptions<Tel
     public async Task<ActionResult<Dictionary<string, string>>> GetPublic()
     {
         var result = await appSettings.GetPublicAsync();
+        // The address may be somebody's home: only a buyer with such an order sees it
+        result.Remove(Pickup.PlaceSetting);
         // Set on the server and not in the panel: the site shows the bot only while it works
         if (telegram.Value.IsEnabled) result["telegram_bot"] = telegram.Value.Name;
         return Ok(result);

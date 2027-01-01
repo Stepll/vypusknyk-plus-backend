@@ -31,14 +31,14 @@ public class CreateOrderItemRequestValidator : AbstractValidator<CreateOrderItem
 
 public class CreateOrderDeliveryRequestValidator : AbstractValidator<CreateOrderDeliveryRequest>
 {
-    private static readonly string[] ValidMethods = ["nova-poshta", "ukrposhta"];
+    private static readonly string[] ValidMethods = ["nova-poshta", "ukrposhta", Pickup.Slug];
 
     public CreateOrderDeliveryRequestValidator()
     {
         RuleFor(x => x.Method)
             .NotEmpty().WithMessage("Метод доставки обов'язковий")
             .Must(m => ValidMethods.Contains(m))
-            .WithMessage("Метод доставки має бути 'nova-poshta' або 'ukrposhta'");
+            .WithMessage("Метод доставки має бути 'nova-poshta', 'ukrposhta' або 'pickup'");
 
         RuleFor(x => x.City)
             .NotEmpty().WithMessage("Вкажіть місто")

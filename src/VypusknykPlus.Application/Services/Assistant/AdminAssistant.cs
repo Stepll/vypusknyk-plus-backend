@@ -124,7 +124,8 @@ public class AdminAssistant(AppDbContext db, IAdminService admin, IWarehouseServ
         var debt = target.IsFinal ? 0 : o.RequiredPrepayment - o.PaidAmount;
         var warnings = new List<string>();
         if (debt > 0) warnings.Add($"Передоплату отримано не всю: не вистачає {debt:0.##} грн");
-        if (shipping && !hasParcel) warnings.Add("Немає накладної або номера посилки. Зазвичай статус змінюється сам, коли їх додають в адмінці");
+        if (shipping && o.Delivery.Method == Pickup.Slug) warnings.Add("Самовивіз: покупцю напишемо, що замовлення готове і його можна забирати");
+        else if (shipping && !hasParcel) warnings.Add("Немає накладної або номера посилки. Зазвичай статус змінюється сам, коли їх додають в адмінці");
         var change = $"{o.OrderNumber}, {o.Recipient.FullName}: «{o.Status}» → «{target.Name}»";
         if (!confirmed)
             return new

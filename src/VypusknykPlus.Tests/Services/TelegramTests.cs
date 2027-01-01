@@ -556,13 +556,14 @@ public class TelegramTests : IDisposable
     public async Task The_site_gets_the_name_of_the_bot_only_while_it_works(string key, string username, string? expected)
     {
         var settings = new Mock<IAppSettingsService>();
-        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["contact_phone"] = "1" });
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(new Dictionary<string, string> { ["contact_phone"] = "1", [Pickup.PlaceSetting] = "address" });
         var controller = new AppSettingsController(settings.Object, Options.Create(new TelegramSettings { BotKey = key, BotUsername = username }));
 
         var result = Assert.IsType<Dictionary<string, string>>(Assert.IsType<OkObjectResult>((await controller.GetPublic()).Result).Value);
 
         Assert.Equal("1", result["contact_phone"]);
         Assert.Equal(expected, result.GetValueOrDefault("telegram_bot"));
+        Assert.DoesNotContain("address", result.Values);
     }
 
     [Theory]

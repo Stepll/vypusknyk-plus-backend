@@ -291,6 +291,11 @@ public class WaybillTests
         Assert.DoesNotContain("не сплачуйте", EmailService.OrderBody(order with { Requisites = PaymentRequisites.From(settings) }));
         Assert.Null(PaymentRequisites.From(new Dictionary<string, string>()));
 
+        body = EmailService.OrderBody(order with { PickupPlace = "вул. <1>", FreeDelivery = false });
+        Assert.Contains("Самовивіз: Вінниця, вул. &lt;1&gt;", body);
+        Assert.DoesNotContain("накладним", body);
+        Assert.DoesNotContain("відправки", body);
+
         body = EmailService.OrderBody(order with { PaymentSlug = "cod", PaymentName = "Накладний платіж", FreeDelivery = false });
         Assert.DoesNotContain("Реквізити", body);
         Assert.DoesNotContain("безкоштовно", body);

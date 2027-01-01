@@ -70,10 +70,7 @@ public partial class OrderService : IOrderService
         var order = new Order
         {
             OrderNumber = OrderCode.New(),
-            StatusId = await _db.OrderStatuses
-                .Where(s => draft ? s.IsDraft : s.Name == AcceptedStatus)
-                .Select(s => s.Id)
-                .FirstAsync(),
+            OrderStatus = await _db.OrderStatuses.FirstAsync(s => draft ? s.IsDraft : s.Name == AcceptedStatus),
             Source = source,
             Channel = source == OrderSource.Site ? VisitChannel.Known(request.Channel) : null,
             AdClick = source == OrderSource.Site ? VisitChannel.AdClick(request.AdClick) : null,
@@ -97,7 +94,7 @@ public partial class OrderService : IOrderService
             order.OrderNumber, userId, order.Total);
 
         if (!draft) Announce(order);
-        var response = MapToResponse(order);
+        var response = await ToResponseAsync(order);
         if (draft) response.DraftToken = guestToken;
         return response;
     }
@@ -180,7 +177,7 @@ public partial class OrderService : IOrderService
     {
         order.DeliveryMethodId = deliveryMethod.Id;
         order.DeliveryMethod = deliveryMethod;
-        order.Delivery = new DeliveryInfo
+        order.Delivery = deliveryMethod.Slug == Pickup.Slug ? new DeliveryInfo { City = Pickup.City } : new DeliveryInfo
         {
             City = request.Delivery.City,
             Warehouse = request.Delivery.Warehouse,
@@ -207,7 +204,7 @@ public partial class OrderService : IOrderService
             throw new ArgumentException($"Мінімальна сума замовлення — {minAmount:0} грн");
 
         order.Total = total;
-        order.FreeDelivery = allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
+        order.FreeDelivery = !Pickup.Is(order) && allSettings.TryGetValue("free_delivery_threshold", out var freeStr)
             && decimal.TryParse(freeStr, NumberStyles.Number, CultureInfo.InvariantCulture, out var freeFrom) && freeFrom > 0 && total >= freeFrom;
         order.PromotionId = discount.AppliedPromotion?.Id;
         order.PromotionDiscount = discount.PromotionDiscount;
@@ -300,7 +297,7 @@ public partial class OrderService : IOrderService
 
         return new OrderListResponse
         {
-            Items = orders.Select(MapToResponse).ToList()
+            Items = await ToResponsesAsync(orders)
         };
     }
 
@@ -310,7 +307,7 @@ public partial class OrderService : IOrderService
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId);
 
         if (order is null) return null;
-        var response = MapToResponse(order);
+        var response = await ToResponseAsync(order);
         response.Contents = ContentsOf(order);
         return response;
     }
@@ -324,7 +321,7 @@ public partial class OrderService : IOrderService
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync();
 
-        return new OrderListResponse { Items = orders.Select(MapToResponse).ToList() };
+        return new OrderListResponse { Items = await ToResponsesAsync(orders) };
     }
 
     /// <summary>
@@ -386,6 +383,20 @@ public partial class OrderService : IOrderService
         return guest.Id;
     }
 
+    private async Task<OrderResponse> ToResponseAsync(Order order) => (await ToResponsesAsync([order]))[0];
+
+    private async Task<List<OrderResponse>> ToResponsesAsync(List<Order> orders)
+    {
+        // Settings are read now: the address may be filled in or changed after the order. A draft can be made by anyone, so it has no address
+        var place = orders.Any(o => Pickup.Is(o) && !o.OrderStatus.IsDraft) ? Pickup.Place(await _appSettings.GetPublicAsync()) : null;
+        return orders.Select(o =>
+        {
+            var response = MapToResponse(o);
+            if (Pickup.Is(o)) response.Delivery.Warehouse = o.OrderStatus.IsDraft ? "адресу й час покажемо після підтвердження" : place;
+            return response;
+        }).ToList();
+    }
+
     private static OrderResponse MapToResponse(Order o) => new()
     {
         Id = o.Id,
@@ -415,7 +426,7 @@ public partial class OrderService : IOrderService
             Phone = o.Recipient.Phone
         },
         Payment = o.PaymentMethod?.Slug ?? string.Empty,
-        PaymentName = o.PaymentMethod?.Name ?? string.Empty,
+        PaymentName = Pickup.PaymentName(o) ?? string.Empty,
         RequiredPrepayment = OrderPayment.Required(o.PaymentMethod?.Slug, o.Total),
         PaidAmount = o.Payments.Sum(p => p.Amount),
         Comment = o.Comment

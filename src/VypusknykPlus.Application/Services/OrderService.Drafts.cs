@@ -16,7 +16,7 @@ public partial class OrderService
     private const string DraftConfirmed = "Замовлення вже підтверджено. Щоб щось змінити, напишіть нам";
     private const string DraftChanged = "Замовлення змінилось, поки сторінка була відкрита. Перевірте його ще раз";
 
-    public async Task<OrderDraftResponse> GetDraftAsync(string token) => MapDraft(await FindDraftAsync(token));
+    public async Task<OrderDraftResponse> GetDraftAsync(string token) => await MapDraftAsync(await FindDraftAsync(token));
 
     public async Task<OrderDraftResponse> UpdateDraftAsync(string token, UpdateOrderDraftRequest request)
     {
@@ -33,7 +33,7 @@ public partial class OrderService
         if (transaction is not null) await transaction.CommitAsync();
 
         _logger.LogInformation("Draft order {OrderNumber} corrected by the buyer", order.OrderNumber);
-        return MapDraft(order);
+        return await MapDraftAsync(order);
     }
 
     public async Task<OrderDraftResponse> ConfirmDraftAsync(string token, ConfirmOrderDraftRequest request, long? accountId)
@@ -59,7 +59,7 @@ public partial class OrderService
 
         _logger.LogInformation("Draft order {OrderNumber} confirmed by the buyer", order.OrderNumber);
         Announce(order);
-        return MapDraft(order);
+        return await MapDraftAsync(order);
     }
 
     private async Task<Order> FindDraftAsync(string token) =>
@@ -92,12 +92,12 @@ public partial class OrderService
 
     private static long VersionOf(Order order) => new DateTimeOffset(order.UpdatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds();
 
-    private static OrderDraftResponse MapDraft(Order order) => new()
+    private async Task<OrderDraftResponse> MapDraftAsync(Order order) => new()
     {
         Version = VersionOf(order),
         IsDraft = order.OrderStatus.IsDraft,
         Content = ToRequest(order),
-        Order = MapToResponse(order),
+        Order = await ToResponseAsync(order),
         Discount = order.PromotionDiscount + order.PromoCodeDiscount
     };
 

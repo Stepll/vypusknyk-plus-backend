@@ -25,6 +25,8 @@ public class OrderBoardCard
     public bool HasEmail { get; set; }
     /// <summary>There is a waybill or a parcel number.</summary>
     public bool HasParcel { get; set; }
+    /// <summary>The buyer comes for the order: there will be no parcel.</summary>
+    public bool Pickup { get; set; }
     public List<OrderBoardItem> Items { get; set; } = [];
 }
 

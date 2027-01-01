@@ -148,10 +148,10 @@ public class ShopAssistant(
         var needed = order.OrderStatus.IsFinal ? 0 : Math.Max(0, OrderPayment.Required(order.PaymentMethod.Slug, order.Total) - paid);
         return new
         {
-            number, status = order.OrderStatus.Name, placed_on = order.CreatedAt.ToString("yyyy-MM-dd"),
-            total_uah = order.Total, paid_uah = paid, left_to_pay_uah = Math.Max(0, order.Total - paid), payment = order.PaymentMethod.Name,
+            number, status = Pickup.StatusName(order), placed_on = order.CreatedAt.ToString("yyyy-MM-dd"),
+            total_uah = order.Total, paid_uah = paid, left_to_pay_uah = Math.Max(0, order.Total - paid), payment = Pickup.PaymentName(order),
             needed_before_production_uah = needed,
-            delivery = order.DeliveryMethod.Name, free_delivery = order.FreeDelivery,
+            delivery = order.DeliveryMethod.Name, pickup_place = Pickup.Is(order) ? Pickup.Place(await appSettings.GetPublicAsync()) : null, free_delivery = order.FreeDelivery,
             parcel_number = order.Waybill?.Number ?? order.TrackingNumber, parcel_status = order.Waybill?.Status, parcel_expected = order.Waybill?.EstimatedDelivery,
             production_time = order.OrderStatus.IsFinal ? null : ProductionTime(await appSettings.GetPublicAsync()),
             next = needed > 0 ? $"Виготовлення почнеться після оплати {needed:0.##} грн. Реквізити є на сторінці замовлення: за посиланням від помічника або в особистому кабінеті" : null,
@@ -176,6 +176,7 @@ public class ShopAssistant(
         var emblems = (await db.RibbonEmblems.Where(e => e.IsActive).OrderBy(e => e.Id).Select(e => new { e.SortOrder, e.Slug }).ToListAsync())
             .GroupBy(e => e.SortOrder).ToDictionary(g => g.Key, g => g.First().Slug);
         var (min, free) = (Number(settings, "min_order_amount", 0), Number(settings, "free_delivery_threshold", 0));
+        var pickup = await db.DeliveryMethods.AnyAsync(m => m.Slug == Pickup.Slug && m.IsEnabled);
 
         return new
         {
@@ -194,8 +195,9 @@ public class ShopAssistant(
             discount_uah = discount.PromotionDiscount, promotion = discount.AppliedPromotion?.Name,
             total_uah = total,
             below_minimum = total < min ? $"Мінімальна сума замовлення {min} грн" : null,
-            delivery = free > 0 && total >= free ? "Доставка безкоштовна"
-                : "Доставку оплачує покупець за тарифом перевізника" + (free > 0 ? $". До безкоштовної доставки не вистачає {free - total:0.##} грн" : ""),
+            delivery = (free > 0 && total >= free ? "Доставка безкоштовна"
+                : "Доставку оплачує покупець за тарифом перевізника" + (free > 0 ? $". До безкоштовної доставки не вистачає {free - total:0.##} грн" : ""))
+                + (pickup ? ". У Вінниці можна забрати самому, безкоштовно" : ""),
             production_time = ProductionTime(settings),
             payment_options = methods.Where(m => !named || m.Slug != PaymentMethod.CashOnDelivery)
                 .Select(m => new { payment = m.Slug, name = m.Name, pay_before_production_uah = OrderPayment.Required(m.Slug, total) }),

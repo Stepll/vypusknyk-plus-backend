@@ -16,6 +16,7 @@ public class OrderDraftTests : IDisposable
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly Mock<IPromotionService> _promotions = new();
     private readonly List<string> _started = [];
+    private readonly Dictionary<string, string> _settings = new() { ["free_delivery_threshold"] = "100" };
     private readonly IBackgroundTaskRunner _background;
     private readonly OrderService _orders;
     private readonly AdminService _admin;
@@ -25,7 +26,7 @@ public class OrderDraftTests : IDisposable
         _promotions.Setup(p => p.CalculateDiscountAsync(It.IsAny<decimal>(), It.IsAny<long?>(), It.IsAny<long?>(), It.IsAny<List<CartItemForDiscount>>()))
             .ReturnsAsync((decimal total, long? _, long? _, List<CartItemForDiscount> _) => new CalculateDiscountResponse { FinalTotal = total });
         var settings = new Mock<IAppSettingsService>();
-        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync([]);
+        settings.Setup(s => s.GetPublicAsync()).ReturnsAsync(_settings);
         var background = new Mock<IBackgroundTaskRunner>();
         background.Setup(b => b.Run(It.IsAny<string>(), It.IsAny<Func<IServiceProvider, Task>>()))
             .Callback((string name, Func<IServiceProvider, Task> _) => _started.Add(name)).Returns(Task.CompletedTask);
@@ -36,6 +37,8 @@ public class OrderDraftTests : IDisposable
 
         _db.Products.Add(new Product { Id = 1, Name = "Медаль", Price = 85, Category = new ProductCategory { Id = 1, Name = "Медалі" } });
         _db.DeliveryMethods.Add(new DeliveryMethod { Id = 1, Name = "НП", Slug = "nova-poshta", IsEnabled = true });
+        _db.DeliveryMethods.Add(new DeliveryMethod { Id = 3, Name = "Самовивіз у Вінниці", Slug = Pickup.Slug, IsEnabled = true });
+        _db.PaymentMethods.Add(new PaymentMethod { Id = 2, Name = "Накладний платіж", Slug = "cod", IsEnabled = true });
         _db.PaymentMethods.Add(new PaymentMethod { Id = 1, Name = "50%", Slug = "prepay-50", IsEnabled = true });
         _db.OrderStatuses.AddRange(
             new OrderStatus { Id = 1, Name = "Прийнято", SortOrder = 1 },
@@ -83,6 +86,38 @@ public class OrderDraftTests : IDisposable
 
         await Assert.ThrowsAsync<ArgumentException>(() => _orders.ConfirmDraftAsync(id));
         Assert.Equal(3, _started.Count);
+    }
+
+    [Fact]
+    public async Task Pickup_NeedsNoAddress_AndShowsItsPlaceOnlyAfterTheOrder()
+    {
+        var request = Request();
+        Assert.True((await _orders.CreateAsync(7, request)).FreeDelivery);
+        request.Delivery = new() { Method = Pickup.Slug };
+        request.Payment = "cod";
+        Assert.True(new CreateOrderRequestValidator().Validate(request).IsValid);
+        // Left from another method
+        request.Delivery = new() { Method = Pickup.Slug, City = "Київ", Warehouse = "№1", PostalCode = "01001" };
+        _settings[Pickup.PlaceSetting] = " вул. Тестова, 1 ";
+        _db.ChangeTracker.Clear(); // as in a request of its own: nothing is loaded yet
+
+        var order = await _orders.CreateAsync(7, request);
+        Assert.Equal(("Вінниця", "вул. Тестова, 1", null, false, "Оплата при отриманні"),
+            (order.Delivery.City, order.Delivery.Warehouse, order.Delivery.PostalCode, order.FreeDelivery, order.PaymentName));
+        Assert.Null((await _db.Orders.SingleAsync(o => o.Id == order.Id)).Delivery.Warehouse);
+
+        _settings[Pickup.PlaceSetting] = "";
+        Assert.Equal("адресу й час повідомить менеджер", (await _orders.GetByIdAsync(7, order.Id))!.Delivery.Warehouse);
+
+        // Anyone can make a draft
+        _settings[Pickup.PlaceSetting] = "вул. Тестова, 1";
+        _db.ChangeTracker.Clear();
+        var token = (await _orders.CreateAsync(null, request, OrderSource.Agent)).DraftToken!;
+        var draft = await _orders.GetDraftAsync(token);
+        Assert.DoesNotContain("Тестова", draft.Order.Delivery.Warehouse);
+        var confirmed = await _orders.ConfirmDraftAsync(token, new() { Version = draft.Version }, null);
+        Assert.Equal("вул. Тестова, 1", confirmed.Order.Delivery.Warehouse);
+        Assert.Contains("Покупець забирає", (await Assert.ThrowsAsync<ArgumentException>(() => _admin.SetTrackingNumberAsync(order.Id, "0500123456789"))).Message);
     }
 
     [Theory]

@@ -4,7 +4,7 @@ public record ParcelEmail(
     string FullName, string OrderNumber, string WaybillNumber, string? City, string? Warehouse, string? EstimatedDelivery, decimal Afterpayment, bool SenderPays = false);
 
 public record OrderEmail(string FullName, string OrderNumber, decimal Total, string PaymentSlug, string PaymentName, bool FreeDelivery,
-    PaymentRequisites? Requisites = null);
+    PaymentRequisites? Requisites = null, string? PickupPlace = null);
 
 public interface IEmailService
 {

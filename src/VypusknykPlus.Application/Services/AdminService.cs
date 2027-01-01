@@ -99,6 +99,7 @@ public class AdminService : IAdminService
                     Comment = o.Comment,
                     HasEmail = (o.Email != null && o.Email != "") || (o.User != null && o.User.Email != null && o.User.Email != ""),
                     HasParcel = o.Waybill != null || o.TrackingNumber != null,
+                    Pickup = o.DeliveryMethod.Slug == Pickup.Slug,
                     Items = o.Items.OrderBy(i => i.Id).Select(i => new OrderBoardItem { Name = i.Name, Quantity = i.Quantity }).ToList(),
                 },
             })
@@ -210,6 +211,7 @@ public class AdminService : IAdminService
         await _db.EnsureConfirmedAsync(id);
         if (order.DeliveryMethod.Slug == "nova-poshta")
             throw new ArgumentException("Для Нової Пошти створіть накладну, номер зʼявиться сам");
+        if (Pickup.Is(order)) throw new ArgumentException("Покупець забирає замовлення сам, посилки немає");
 
         var clean = Regex.Replace(number ?? "", @"\s", "").ToUpperInvariant();
         if (clean != "" && !Regex.IsMatch(clean, "^([0-9]{13}|[A-Z]{2}[0-9]{9}[A-Z]{2})$"))

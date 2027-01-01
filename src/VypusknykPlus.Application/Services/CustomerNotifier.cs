@@ -30,8 +30,9 @@ public class CustomerNotifier(
         // The bot has just shown an order made in it
         if (order.Source != OrderSource.Bot)
             await telegram.ToBuyerAsync(order, CustomerEmail.Confirmation, $"✅ Замовлення <b>{order.OrderNumber}</b> прийнято. Сума: {order.Total:0.##} грн.");
+        var settings = await appSettings.GetPublicAsync();
         var mail = new OrderEmail(order.Recipient.FullName, order.OrderNumber, order.Total, order.PaymentMethod.Slug,
-            order.PaymentMethod.Name, order.FreeDelivery, PaymentRequisites.From(await appSettings.GetPublicAsync()));
+            Pickup.PaymentName(order)!, order.FreeDelivery, PaymentRequisites.From(settings), Pickup.Is(order) ? Pickup.Place(settings) : null);
         await SendOnceAsync(order, CustomerEmail.Confirmation, to => email.SendOrderConfirmationEmailAsync(to, mail));
     }
 
@@ -56,10 +57,19 @@ public class CustomerNotifier(
         {
             var days = ProductionDays(await appSettings.GetPublicAsync());
             await telegram.ToBuyerAsync(order, CustomerEmail.Production,
-                $"🎀 Почали виготовляти замовлення <b>{order.OrderNumber}</b>. Орієнтовно, робочих днів: {days}. Напишемо, коли відправимо.");
-            var text = ProductionText(order.OrderNumber, days);
+                $"🎀 Почали виготовляти замовлення <b>{order.OrderNumber}</b>. Орієнтовно, робочих днів: {days}. Напишемо, коли {(Pickup.Is(order) ? "буде готове" : "відправимо")}.");
+            var text = ProductionText(order.OrderNumber, days, Pickup.Is(order));
             await SendOnceAsync(order, CustomerEmail.Production, to => email.SendRawEmailAsync(to,
                 $"Замовлення {order.OrderNumber} вже виготовляємо — Випускник+", Page(order, text)));
+        }
+        else if (Pickup.Is(order))
+        {
+            var place = $"{Pickup.City}, {Pickup.Place(await appSettings.GetPublicAsync())}";
+            var left = order.Total - order.Payments.Sum(p => p.Amount);
+            await telegram.ToBuyerAsync(order, CustomerEmail.Shipped, $"✅ Замовлення <b>{order.OrderNumber}</b> готове, його можна забирати.\n{TelegramNotifier.E(place)}"
+                + (left > 0 ? $"\nДо сплати: {left:0.##} грн." : ""));
+            await SendOnceAsync(order, CustomerEmail.Shipped, to => email.SendRawEmailAsync(to,
+                $"Замовлення {order.OrderNumber} готове — Випускник+", Page(order, ReadyText(order.OrderNumber, place, left))));
         }
         // With a waybill WaybillService sends its own e-mail with the parcel number
         else if (order.Waybill is null)
@@ -79,16 +89,22 @@ public class CustomerNotifier(
         var required = OrderPayment.Required(order.PaymentMethod.Slug, order.Total);
         var rest = paid >= order.Total ? "Замовлення оплачене повністю."
             : paid < required ? $"До виробництва залишилося сплатити на рахунок <strong>{required - paid:0.##} грн</strong>."
-            : $"Решту, <strong>{order.Total - paid:0.##} грн</strong>, ви сплатите накладним платежем при отриманні.";
+            : $"Решту, <strong>{order.Total - paid:0.##} грн</strong>, ви сплатите {(Pickup.Is(order) ? "" : "накладним платежем ")}при отриманні.";
         return $"""
             <p>Ми отримали вашу оплату за замовлення <strong>{E(order.OrderNumber)}</strong>: <strong>{amount:0.##} грн</strong>.</p>
             <p>{rest}</p>
             """;
     }
 
-    public static string ProductionText(string orderNumber, string days) => $"""
+    public static string ReadyText(string orderNumber, string place, decimal left) => $"""
+        <p>Ваше замовлення <strong>{E(orderNumber)}</strong> готове, його можна забирати.</p>
+        <p>Де: {E(place)}</p>
+        {(left > 0 ? $"<p>При отриманні сплатіть: <strong>{left:0.##} грн</strong>.</p>" : "")}
+        """;
+
+    public static string ProductionText(string orderNumber, string days, bool pickup = false) => $"""
         <p>Ми почали виготовляти ваше замовлення <strong>{E(orderNumber)}</strong>.</p>
-        <p>Орієнтовний строк виготовлення, робочих днів: <strong>{days}</strong>. Напишемо вам, коли відправимо посилку.</p>
+        <p>Орієнтовний строк виготовлення, робочих днів: <strong>{days}</strong>. Напишемо вам, коли {(pickup ? "замовлення буде готове" : "відправимо посилку")}.</p>
         """;
 
     public static string ShippedText(Order order)

@@ -74,7 +74,7 @@ public class AssistantRibbon
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public class AssistantDelivery
 {
-    [Description("nova-poshta або ukrposhta")]
+    [Description("nova-poshta, ukrposhta або pickup: покупець забирає сам у Вінниці, решта полів не потрібна")]
     public string? Method { get; set; }
 
     [Description("Місто")]
