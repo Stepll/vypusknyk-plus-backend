@@ -69,6 +69,8 @@ public class MetricsServiceTests : IDisposable
         await _sut.AddAsync(Metric.Tool(false, "create_order_draft", false), 1);
         await _sut.AddAsync(Metric.Tool(true, "orders", true), 5);
         await _sut.AddAsync(Metric.NameProblems, 3);
+        await _sut.AddAsync(Metric.Step("product"), 2);
+        await _sut.AddAsync(Metric.Step("cart"), 1);
         _db.DailyCounters.Add(new DailyCounter { Day = today.AddDays(-9), Name = Metric.Visit("google"), Count = 100 });
         _db.SaveChanges();
 
@@ -77,6 +79,8 @@ public class MetricsServiceTests : IDisposable
         Assert.Equal(("google", 3L), m.Channels.Select(c => (c.Channel, c.Visits)).Single());
         Assert.Equal([("create_order_draft", false, 4L, 1L), ("orders", true, 5L, 0L)], m.Tools.Select(t => (t.Tool, t.IsAdmin, t.Done, t.Refused)));
         Assert.Equal(3, m.Names.Problems);
+        Assert.Equal([("product", 2L), ("cart", 1L), ("checkout", 0L), ("order", 0L)], m.Steps.Select(s => (s.Step, s.Visits)));
+        Assert.Equal(today, m.StepsSince);
         Assert.Equal(today.AddDays(-9), m.CountingSince);
     }
 
@@ -85,6 +89,9 @@ public class MetricsServiceTests : IDisposable
     [InlineData("<script>", null)]
     [InlineData(null, null)]
     public void UnknownChannels_AreDropped(string? sent, string? kept) => Assert.Equal(kept, VisitChannel.Known(sent));
+
+    [Fact]
+    public void Steps_AreTakenOnce_AndOnlyKnown() => Assert.Equal(["product", "cart"], VisitStep.Known(["cart", "product", "cart", "<script>"]));
 
     [Theory]
     [InlineData("gclid=Cj0KCQiA_test-1", true)]

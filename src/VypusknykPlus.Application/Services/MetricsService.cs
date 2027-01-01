@@ -16,10 +16,11 @@ public interface IMetricsService
 /// <summary>Names of the counters. Changing one starts it from zero.</summary>
 public static class Metric
 {
-    public const string VisitPrefix = "visit.", ShopToolPrefix = "mcp.shop.", AdminToolPrefix = "mcp.admin.", Done = ".done", Refused = ".refused";
+    public const string VisitPrefix = "visit.", StepPrefix = "step.", ShopToolPrefix = "mcp.shop.", AdminToolPrefix = "mcp.admin.", Done = ".done", Refused = ".refused";
     public const string NameLists = "names.lists", NameListsWithProblems = "names.lists_with_problems", NameProblems = "names.problems";
 
     public static string Visit(string channel) => VisitPrefix + channel;
+    public static string Step(string step) => StepPrefix + step;
     public static string Tool(bool isAdmin, string tool, bool done) => (isAdmin ? AdminToolPrefix : ShopToolPrefix) + tool + (done ? Done : Refused);
 }
 
@@ -78,6 +79,8 @@ public class MetricsService(AppDbContext db, IBackgroundTaskRunner background) :
                 Channel = c, Visits = counters.GetValueOrDefault(Metric.Visit(c)), Orders = byChannel[c].Count(),
                 Paid = byChannel[c].Count(o => IsPaid(o.Payment, o.Total, o.Paid)), Total = byChannel[c].Sum(o => o.Total),
             }).Where(c => c.Visits > 0 || c.Orders > 0).OrderByDescending(c => c.Visits).ThenByDescending(c => c.Orders).ToList(),
+            Steps = VisitStep.All.Select(s => new MetricsStep { Step = s, Visits = counters.GetValueOrDefault(Metric.Step(s)) }).ToList(),
+            StepsSince = await db.DailyCounters.Where(c => c.Name.StartsWith(Metric.StepPrefix)).MinAsync(c => (DateOnly?)c.Day),
             Drafts = new()
             {
                 Created = agents.Count, Confirmed = agents.Count(o => !o.IsDraft),

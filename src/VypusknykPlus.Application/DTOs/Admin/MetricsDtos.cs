@@ -8,9 +8,20 @@ public class MetricsResponse
     public DateOnly? CountingSince { get; set; }
     public List<MetricsOrders> Sources { get; set; } = [];
     public List<MetricsChannel> Channels { get; set; } = [];
+    /// <summary>The way to an order, every step of VisitStep in its order.</summary>
+    public List<MetricsStep> Steps { get; set; } = [];
+    /// <summary>The first day of the steps: they were added later than the visits.</summary>
+    public DateOnly? StepsSince { get; set; }
     public MetricsDrafts Drafts { get; set; } = new();
     public List<MetricsTool> Tools { get; set; } = [];
     public MetricsNames Names { get; set; } = new();
+}
+
+public class MetricsStep
+{
+    public string Step { get; set; } = string.Empty;
+    /// <summary>Visits that have come this far.</summary>
+    public long Visits { get; set; }
 }
 
 public class MetricsOrders
