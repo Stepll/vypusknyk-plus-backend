@@ -88,7 +88,7 @@ public class CorelTests
         Assert.Equal(["Випускник 2027", "Перший Ім'я", "11-А", "Ліцей", "Випускник 2027", "Друга Ім'я", "11-Б", "Ліцей"], Texts(file));
 
         var (first, second) = (Find(file, "Перший Ім'я"), Find(file, "Друга Ім'я"));
-        Assert.Equal(100, first.Matrix.Y / 10_000 - second.Matrix.Y / 10_000, 3);
+        Assert.Equal(120, first.Matrix.Y / 10_000 - second.Matrix.Y / 10_000, 3);
         Assert.Equal(first.Box.CenterX, second.Box.CenterX, 3);
         Assert.Equal("Georgia", first.Text!.Style["character"]!["latin"]!["font"]!.ToString());
 
@@ -111,7 +111,7 @@ public class CorelTests
     public void Template_GetsTheTextsOfTheOrder()
     {
         var file = FromTemplate(Template, Fields, new("Коротке Ім'я", "9-Б", "Школа"), new("Інше Ім'я", "9-В", "Школа"));
-        Assert.Equal(["Випускник 2027", "Коротке Ім'я", "9-Б", "Школа", "Випускник 2027", "Інше Ім'я", "9-В", "Школа"], Texts(file));
+        Assert.Equal(["Випускник 2027", "Коротке Ім'я", "9-Б клас", "Школа", "Випускник 2027", "Інше Ім'я", "9-В клас", "Школа"], Texts(file));
         // The middle stays where the sample had it, the size too
         var (sample, text) = (Find(Template, Name), Find(file, "Коротке Ім'я"));
         Assert.Equal(sample.Box.CenterX - Find(Template, "Випускник 2027").Box.Left, text.Box.CenterX - Objects(file)[Ids(Template).IndexOf(Find(Template, "Випускник 2027").Id)].Box.Left, 2);
@@ -125,25 +125,104 @@ public class CorelTests
         var file = FromTemplate(Template, Fields, new RibbonPrint("Ім'я", "11-А", school));
         var text = Find(file, school);
         Assert.True(Size(text) < Size(Find(Template, School)));
-        Assert.True(text.Box.Left > Find(file, "11-А").Box.Right);
+        Assert.True(text.Box.Left > Find(file, "11-А клас").Box.Right);
         Assert.Equal(text.Matrix, text.Text!.Matrix);
 
         static double Size(CdrObject o) => double.Parse(o.Text!.Style["character"]!["latin"]!["size"]!.ToString());
     }
 
+    [Theory]
+    [InlineData("11-Б", "11-Б клас")]
+    [InlineData("9", "9 клас")]
+    [InlineData("4 В", "4 В клас")]
+    [InlineData("11-Б клас", "11-Б клас")]
+    [InlineData("група «Сонечко»", "група «Сонечко»")]
+    public void Class_IsPrintedWithTheWord(string ordered, string printed) =>
+        Assert.Equal(["Випускник 2027", printed], Texts(FromTemplate(Template, Fields, new RibbonPrint("", ordered, ""))));
+
+    [Fact]
+    public void LongName_LeavesTheCapitalLetterFree()
+    {
+        var name = "Дуже-Довге-Прізвище Ім'я-Та-Ще-Одне-Ім'я По-Батькові";
+        var file = FromTemplate(Template, Fields, new RibbonPrint(name, "", ""));
+        var (text, main) = (Find(file, name).Box, Find(file, "Випускник 2027").Box);
+        Assert.InRange(text.Left, main.Left + main.Width * 0.1, main.Left + main.Width * 0.3);
+    }
+
+    [Fact]
+    public void LinkedObjects_AreAllInTheFile()
+    {
+        // The sample file still has the pairs of the file that it was made from
+        var file = CdrFile.Blank();
+        Assert.NotEmpty(file.Links.Pairs);
+        Assert.Empty(CdrFile.Open(new MemoryStream(Design(new RibbonPrint("Ім'я", "", "")))).Links.Pairs);
+
+        // A pair made of the two objects that are there
+        var (first, second) = file.Links.Pairs.First();
+        var objects = new CdrPage(file).Objects;
+        BitConverter.GetBytes(first).CopyTo(objects.Single(o => o.Text is not null).Chunk.Child("spnd")!.Data, 0);
+        objects.Single(o => o.Text is null).Chunk.Children.Add(new() { Id = "spnd", InlineLength = 4, Data = [.. BitConverter.GetBytes(second), 0, 0, 0, 0] });
+        var result = new MemoryStream();
+        RibbonSheet.FromTemplate(file, [.. objects.Select(o => o.Id)], new(null, null, null), [new("", "", ""), new("", "", "")], result);
+
+        file = CdrFile.Open(new MemoryStream(result.ToArray()));
+        var numbers = new CdrPage(file).Objects.Chunk(2).Select(r => r.Select(o => BitConverter.ToUInt32(o.Chunk.Child("spnd")!.Data)).ToHashSet()).ToList();
+        Assert.Equal(2, file.Links.Pairs.Count());
+        Assert.All(file.Links.Pairs.Zip(numbers, (pair, ribbon) => ribbon.SetEquals([pair.First, pair.Second])), Assert.True);
+    }
+
+    [Fact]
+    public void SampleThatLeansALittle_GetsStraight()
+    {
+        var leaning = Turned(Template, 0.9);
+        var (sample, text) = (Find(leaning, School), Find(FromTemplate(leaning, Fields, new RibbonPrint("", "", "Школа")), "Школа"));
+        Assert.NotEqual(0, sample.Matrix.C);
+        Assert.Equal((1, 0, 1), (Math.Round(text.Matrix.A, 6), text.Matrix.C, Math.Round(text.Matrix.D, 6)));
+        Assert.Equal(text.Matrix, text.Text!.Matrix);
+    }
+
+    private static byte[] Turned(byte[] template, double degrees)
+    {
+        var file = CdrFile.Open(new MemoryStream(template));
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        var school = new CdrPage(file).Objects.Single(o => o.Text?.Value == School);
+        school.Matrix = school.Matrix with { A = cos, B = -sin, C = sin, D = cos };
+        var result = new MemoryStream();
+        file.Save(result);
+        return result.ToArray();
+    }
+
+    [Fact]
+    public async Task OnlyTextsThatStandAlmostStraight_CanBeChanged()
+    {
+        foreach (var (degrees, can) in new[] { (0.9, true), (-2, true), (10, false), (180, false) })
+        {
+            var page = await _sut.GetPageAsync((await _sut.AddFileAsync("файл.cdr", Turned(Template, degrees))).Id);
+            Assert.Equal(can, page.Objects.Single(o => o.Id == Fields.School).Texts![0].CanChange);
+        }
+    }
+
+    [Fact]
+    public void TooManyShapes_AreRefusedBeforeTheyTakeTheMemory()
+    {
+        var shapes = Objects(Template).Count;
+        var error = Assert.Throws<ArgumentException>(() => FromTemplate(Template, Fields, [.. Enumerable.Repeat(new RibbonPrint("Ім'я", "", ""), 300_000 / shapes + 1)]));
+        Assert.Contains("завеликий", error.Message);
+    }
+
     [Fact]
     public void WithoutNames_TheSampleIsRemoved() =>
-        Assert.Equal(["Випускник 2027", "11-А"], Texts(FromTemplate(Template, Fields, new RibbonPrint("", "11-А", ""))));
+        Assert.Equal(["Випускник 2027", "11-А клас"], Texts(FromTemplate(Template, Fields, new RibbonPrint("", "11-А", ""))));
 
     [Fact]
     public void TemplateWithoutAPlaceForNames_GetsThemAbove()
     {
         var plain = Design(new RibbonPrint("", "", ""));
         var file = FromTemplate(plain, new(null, null, null), new RibbonPrint("Ім'я", "11-А", "Ліцей"));
-        Assert.Equal(["Випускник 2027", "Ім'я", "11-А", "Ліцей"], Texts(file));
+        Assert.Equal(["Випускник 2027", "Ім'я", "11-А клас", "Ліцей"], Texts(file));
         var main = Find(file, "Випускник 2027").Box;
         Assert.True(Find(file, "Ім'я").Box.Bottom > main.Top);
-        Assert.True(Find(file, "11-А").Box.Top < main.Bottom);
+        Assert.True(Find(file, "11-А клас").Box.Top < main.Bottom);
     }
 
     [Fact]
@@ -162,6 +241,20 @@ public class CorelTests
         var svg = XDocument.Parse(CdrPicture.Draw(file, new CdrPage(file).Objects)).Root!;
         Assert.Contains("<b>Ім'я</b> & \"Ко\"", svg.Elements().Where(e => e.Name.LocalName == "text").Select(e => e.Value));
         Assert.NotEmpty(svg.Elements().Where(e => e.Name.LocalName == "path"));
+    }
+
+    [Theory]
+    [InlineData("CMYK,USER,0,100,100,0,100,id", "#ff0000")]
+    [InlineData("CMYK255,USER,255,0,0,0,100,id", "#00ffff")]
+    [InlineData("SPOT,PANTONEC,15,100,id,~,PANTONE Process Yellow C,2,CMYK255,USER,0,0,255,0,100,id,~,RGB255,USER,245,230,23,100,id", "#f5e617")]
+    public void Picture_HasTheColoursOfTheFile(string colour, string expected)
+    {
+        var file = CdrFile.Blank();
+        var curve = new CdrPage(file).Objects.Single(o => o.Text is null);
+        var style = curve.Properties.StyleJson!;
+        style["fill"]!["primaryColor"] = colour;
+        curve.Properties.StyleJson = style;
+        Assert.Contains($"fill=\"{expected}\"", CdrPicture.Draw(file, [curve]));
     }
 
     // --- The service ---
@@ -231,7 +324,7 @@ public class CorelTests
     {
         await AddTemplatesAsync();
         _db.ChangeTracker.Clear();
-        Assert.Equal(["Випускник 2027", "Перший Ім'я", "11-А", "Ліцей"], Texts(await _sut.ForOrderItemAsync(1, 1)));
+        Assert.Equal(["Випускник 2027", "Перший Ім'я", "11-А клас", "Ліцей"], Texts(await _sut.ForOrderItemAsync(1, 1)));
         Assert.Equal(["Випускник 2027"], Texts(await _sut.ForOrderItemAsync(1, 2)));
 
         var error = await Assert.ThrowsAsync<ArgumentException>(() => _sut.ForOrderItemAsync(1, 3));

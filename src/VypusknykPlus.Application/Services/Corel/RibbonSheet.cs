@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace VypusknykPlus.Application.Services.Corel;
 
 /// <summary>What is printed on one ribbon besides the inscription itself</summary>
@@ -26,13 +28,18 @@ public static class RibbonSheet
     private const double Left = -105, Top = 148.5; // the corner of an A4 page, its middle is the zero point
     private const double Gap = 3, TextGap = 8;     // the nearest a text comes to a picture and to another text
     private const double RibbonHeight = 100;       // as on the site: 10 cm
+    private const double Step = 120;               // from ribbon to ribbon, as in the files of the workshop
     private const int InColumn = 100;              // Corel has no place lower than 22 m, so then comes another column
+    private const int MaxShapes = 300_000;         // takes a gigabyte of memory, and Corel would hardly open more
 
     public static void FromTemplate(CdrFile file, IReadOnlyCollection<long> objects, RibbonFields fields, IReadOnlyList<RibbonPrint> ribbons, Stream result)
     {
         var page = new CdrPage(file);
         var source = page.Objects.Where(o => objects.Contains(o.Id)).ToList();
         if (source.Count == 0) throw new ArgumentException("У файлі Corel немає об'єктів цього шаблону. Виберіть їх знову");
+        var shapes = source.Sum(o => o.Leaves.Count());
+        if (shapes * (long)ribbons.Count > MaxShapes)
+            throw new ArgumentException($"Файл вийде завеликий: {ribbons.Count} стрічок по {shapes} дрібних фігур. Перетворіть малюнок шаблону в Corel на растрове зображення й замініть файл");
         var box = CdrBox.Around(source.Select(o => o.Box));
         var numbers = new CdrNumbers(file);
         var maker = new CdrMaker(file, numbers);
@@ -43,11 +50,11 @@ public static class RibbonSheet
         {
             if (i > 0 && i % InColumn == 0) (left, top) = (left + box.Width + 100, Top);
             var copies = new Dictionary<long, CdrObject>();
-            var ribbon = source.Select(o => numbers.Copy(o, copies)).ToList();
+            var ribbon = numbers.Copy(source, copies);
             Write(ribbon, copies, fields, print, box, maker);
             var size = CdrBox.Around(ribbon.Select(o => o.Box));
             foreach (var o in ribbon) o.Move(left - size.Left, top - size.Top);
-            top -= Math.Max(RibbonHeight, size.Height + 15);
+            top -= Math.Max(Step, size.Height + 15);
             ready.AddRange(ribbon);
         }
         page.Replace(ready);
@@ -56,6 +63,8 @@ public static class RibbonSheet
 
     private static void Write(List<CdrObject> ribbon, Dictionary<long, CdrObject> copies, RibbonFields fields, RibbonPrint print, CdrBox box, CdrMaker maker)
     {
+        // The workshop prints «11-Б клас», and people often write just «11-Б»
+        if (Regex.IsMatch(print.Class, @"^\d{1,2}\s*[-–—]?\s*\p{L}?$")) print = print with { Class = print.Class + " клас" };
         // The class goes before the school: the school takes what is left of their line
         foreach (var (field, value) in new[] { (fields.Name, print.Name), (fields.Class, print.Class), (fields.School, print.School) })
         {
@@ -74,8 +83,8 @@ public static class RibbonSheet
 
         void Add(string value, double place, double baseline)
         {
-            var size = Math.Min(17, box.Width * (place == 0.44 ? 0.8 : 0.55) / FontWidths.Of(value, "Georgia"));
-            added.Add(maker.Text(value, new("Georgia", size), box.Left + box.Width * place, baseline));
+            var size = Math.Min(17, box.Width * (place == 0.44 ? 0.8 : 0.55) / FontWidths.Of(value, "Georgia", true));
+            added.Add(maker.Text(value, new("Georgia", size, true), box.Left + box.Width * place, baseline));
         }
     }
 
@@ -91,11 +100,23 @@ public static class RibbonSheet
             if (other.Top < sample.Bottom || other.Bottom > sample.Top) continue;
             if (other.Right <= sample.Left + Gap) left = Math.Max(left, other.Right + gap);
             else if (other.Left >= sample.Right - Gap) right = Math.Min(right, other.Left - gap);
+            else if (part.Text is { } main && other.Left < sample.Left) left = Math.Max(left, Math.Min(sample.Left, Beside(main.Value, other, sample.CenterY < part.Matrix.Y / 10_000)));
         }
         var scale = Math.Clamp((right - left) / width, 0.5, 1);
         width *= scale;
         var center = width >= right - left ? (left + right) / 2 : Math.Clamp(sample.CenterX, left + width / 2, right - width / 2);
         text.SetText(value, center - width / 2, width, scale);
+    }
+
+    /// <summary>
+    /// How far to the left a text may go above or under the inscription. Above it there is the capital letter, in script fonts
+    /// a wide one. Under it there are tails like the one of «у», and the sample has already been put past them
+    /// </summary>
+    private static double Beside(string inscription, CdrBox box, bool under)
+    {
+        const double swash = 1.6;
+        inscription = inscription.Trim();
+        return under || inscription == "" ? box.Right : box.Left + box.Width * swash * FontWidths.Of(inscription[..1], "") / FontWidths.Of(inscription, "") + Gap;
     }
 
     private static void Remove(List<CdrObject> ribbon, CdrObject target)
@@ -125,7 +146,7 @@ public static class RibbonSheet
         for (var i = 0; i < ribbons.Count; i++)
         {
             var print = ribbons[i];
-            var top = Top - i % InColumn * RibbonHeight;
+            var top = Top - i % InColumn * Step;
             var left = Left + i / InColumn * ((textLeft * 2 + textWidth) * unit + 100);
             (double, double) Place(double x, double y) => (left + x * unit, top - y * unit);
 

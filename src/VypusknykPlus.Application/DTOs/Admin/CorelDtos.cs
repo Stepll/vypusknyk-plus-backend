@@ -40,7 +40,7 @@ public class SaveCorelTemplateRequestValidator : AbstractValidator<SaveCorelTemp
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Вкажіть назву шаблону").MaximumLength(200);
         RuleFor(x => x.ObjectIds).NotEmpty().WithMessage("Обведіть стрічку на аркуші")
-            .Must(ids => ids.Count <= 5000).WithMessage("Забагато об'єктів. Обведіть лише одну стрічку");
+            .Must(ids => ids.Count <= 20_000).WithMessage("Забагато об'єктів. Обведіть лише одну стрічку");
         RuleFor(x => x).Must(x => new[] { x.NameObjectId, x.ClassObjectId, x.SchoolObjectId }.OfType<long>().GroupBy(i => i).All(g => g.Count() == 1))
             .WithMessage("Один напис не може бути водночас іменем, класом або школою");
     }

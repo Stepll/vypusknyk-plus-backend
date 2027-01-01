@@ -39,6 +39,8 @@ public class CorelService(AppDbContext db, IPrivateFiles storage, IImageService 
     public const string RibbonCategory = "Стрічки";
     public const int MaxFileSize = 14 * 1024 * 1024; // nginx lets 15 MB through
     private const string FileEnd = ".cdr", PictureEnd = ".svg.gz";
+    /// <summary>A hundred ribbons of thousands of shapes each take a gigabyte of memory, so such files are made one after another</summary>
+    private static readonly SemaphoreSlim OneAtATime = new(1);
 
     public async Task<List<CorelFileResponse>> GetFilesAsync() =>
         await db.CorelFiles.OrderBy(f => f.Name).Select(f => new CorelFileResponse(f.Id, f.Name, f.Size, db.CorelTemplates.Count(t => t.FileId == f.Id), f.UpdatedAt)).ToListAsync();
@@ -215,10 +217,18 @@ public class CorelService(AppDbContext db, IPrivateFiles storage, IImageService 
 
     private async Task<byte[]> FromTemplateAsync(CorelTemplate template, List<RibbonPrint> ribbons)
     {
-        var cdr = await OpenAsync(template.File);
-        using var result = new MemoryStream();
-        RibbonSheet.FromTemplate(cdr, template.ObjectIds, new(template.NameObjectId, template.ClassObjectId, template.SchoolObjectId), ribbons, result);
-        return result.ToArray();
+        await OneAtATime.WaitAsync();
+        try
+        {
+            var cdr = await OpenAsync(template.File);
+            using var result = new MemoryStream();
+            RibbonSheet.FromTemplate(cdr, template.ObjectIds, new(template.NameObjectId, template.ClassObjectId, template.SchoolObjectId), ribbons, result);
+            return result.ToArray();
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
     }
 
     private async Task<byte[]> FromConstructorAsync(string text, string fontSlug, int emblemKey, List<RibbonPrint> ribbons)
@@ -235,9 +245,9 @@ public class CorelService(AppDbContext db, IPrivateFiles storage, IImageService 
         return result.ToArray();
     }
 
-    /// <summary>Only one line that stands straight: a turned text would not find its place again</summary>
+    /// <summary>Only one line that stands almost straight: a turned text would not find its place again</summary>
     private static bool CanChange(CdrObject o) =>
-        o.Properties.Kind == CdrObject.ArtisticText && o.Text is not null && o.Matrix is { A: > 0, D: > 0 } m && Math.Abs(m.C) < 1e-3;
+        o.Properties.Kind == CdrObject.ArtisticText && o.Text is not null && o.Matrix.AlmostStraight;
 
     private async Task<List<CorelTemplateResponse>> DescribeAsync(List<CorelTemplate> templates)
     {

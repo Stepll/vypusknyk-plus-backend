@@ -96,6 +96,17 @@ public readonly record struct CdrMatrix(double A, double B, double X, double C, 
         for (var i = 0; i < 6; i++) BinaryPrimitives.WriteDoubleLittleEndian(b.AsSpan(at + 8 * i, 8), values[i]);
     }
 
+    /// <summary>A text put by hand may lean by a degree or two, and it is still one that stands straight</summary>
+    public bool AlmostStraight => A > 0 && D > 0 && Math.Abs(C) <= 0.05 * A;
+
+    /// <summary>The same without the turn: the size and the slant of the letters stay, and so does the height at this x</summary>
+    public CdrMatrix Straighten(double x)
+    {
+        if (Math.Abs(C) < 1e-3) return this;
+        var a = Math.Sqrt(A * A + C * C);
+        return new(a, (A * B + C * D) / a, X, 0, (A * D - B * C) / a, Y + C / A * (x - X));
+    }
+
     public (double X, double Y) Apply(double x, double y) => (A * x + B * y + X, C * x + D * y + Y);
 }
 
@@ -105,6 +116,7 @@ public readonly record struct CdrBox(double Left, double Top, double Right, doub
     public double Width => Right - Left;
     public double Height => Top - Bottom;
     public double CenterX => (Left + Right) / 2;
+    public double CenterY => (Top + Bottom) / 2;
 
     public CdrBox Join(CdrBox o) => new(Math.Min(Left, o.Left), Math.Max(Top, o.Top), Math.Max(Right, o.Right), Math.Min(Bottom, o.Bottom));
     public CdrBox Move(double dx, double dy) => new(Left + dx, Top + dy, Right + dx, Bottom + dy);

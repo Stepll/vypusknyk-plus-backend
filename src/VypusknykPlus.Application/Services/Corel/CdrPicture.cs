@@ -119,14 +119,16 @@ public static class CdrPicture
     }
 
     private static uint ImageId(CdrObject o) =>
-        o.Properties.Kind == CdrObject.Picture && o.Properties[CdrProperties.Shape] is { Length: >= 50 } v ? CdrFile.U32(v, 46) : 0;
+        o.Properties.Kind == CdrObject.Picture && o.Properties[CdrProperties.Shape] is { Length: >= 52 } v ? CdrFile.U32(v, 48) : 0;
 
     private static string N(double mm) => (mm * Scale).ToString("0.#", CultureInfo.InvariantCulture);
 
-    /// <summary>"CMYK,USER,0,0,0,100,…": the parts are out of 100 in CMYK and out of 255 in the other models</summary>
+    /// <summary>"CMYK,USER,0,0,0,100,…": the parts are out of 100 in CMYK and out of 255 in the other models. A Pantone colour has its RGB further on</summary>
     private static string? Colour(string? value)
     {
-        var parts = (value ?? "").Split(',');
+        value ??= "";
+        if (value.StartsWith("SPOT") && value.IndexOf("RGB255", StringComparison.Ordinal) is > 0 and var rgbAt) value = value[rgbAt..];
+        var parts = value.Split(',');
         double V(int i) => i + 2 < parts.Length && double.TryParse(parts[i + 2], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v / (parts[0] == "CMYK" ? 100 : 255) : 0;
         double[]? rgb = parts[0] switch
         {

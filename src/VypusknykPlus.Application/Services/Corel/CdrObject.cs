@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace VypusknykPlus.Application.Services.Corel;
 
-/// <summary>An object on a page, or a group of them</summary>
+/// <summary>An object on a page, or a group of them. An effect with the shapes that it has drawn is a group too</summary>
 public sealed class CdrObject
 {
     public const int Group = 0, Rectangle = 1, Ellipse = 2, Curve = 3, ArtisticText = 4, Picture = 5, ParagraphText = 6, Guideline = 22;
@@ -11,14 +11,14 @@ public sealed class CdrObject
 
     public CdrChunk Chunk { get; }
     public CdrProperties Properties { get; }
-    public bool IsGroup => Chunk.List == "grp ";
+    public bool IsGroup => Chunk.List is "grp " or "lnkg";
 
     private CdrObject(CdrChunk chunk) =>
         (Chunk, Properties) = (chunk, new(chunk.ChildList("lgob")?.Child("loda")?.Data ?? throw new InvalidDataException()));
 
-    /// <summary>Null for what only looks like an object: guides, links between objects</summary>
+    /// <summary>Null for what is not an object or has no place on the page</summary>
     public static CdrObject? From(CdrChunk chunk) =>
-        chunk.List is "obj " or "grp " && chunk.Child("usdn") is not null && chunk.Child("bbox") is { Data.Length: 16 } && chunk.ChildList("lgob")?.Child("loda") is not null
+        chunk.List is "obj " or "grp " or "lnkg" && chunk.Child("usdn") is not null && chunk.Child("bbox") is { Data.Length: 16 } && chunk.ChildList("lgob")?.Child("loda") is not null
             ? new(chunk) : null;
 
     public long Id => CdrFile.U32(Chunk.Child("usdn")!.Data, 0);
@@ -88,7 +88,7 @@ public sealed class CdrObject
     }
 
     /// <summary>
-    /// Writes another text on the same line, from this place to the right. Only for a text that is not turned.
+    /// Writes another text on the same line, from this place to the right. Only for a text that is almost straight, it becomes straight.
     /// The width is the one that the text will have, see <see cref="FontWidths"/>
     /// </summary>
     public void SetText(string value, double left, double width, double scale = 1)
@@ -102,6 +102,7 @@ public sealed class CdrObject
             Properties.StyleJson = own;
             Chunk.ChildList("lgob")!.Child("loda")!.Data = Properties.ToBytes();
         }
+        m = m.Straighten(box.CenterX * Unit);
         m = m with { X = m.X + (left - box.Left) * Unit };
         text.Matrix = m;
         Chunk.Child("txsm")!.Data = text.Write(value);
@@ -124,10 +125,22 @@ public sealed class CdrObject
 /// <summary>Gives copied objects numbers of their own: two objects with one number share a text</summary>
 public sealed class CdrNumbers(CdrFile file)
 {
-    private uint _object = Largest(file, "usdn"), _text = Largest(file, "spnd");
+    private uint _object = Largest(file, "usdn");
+    // A pair can be left from objects that are not in the file any more, and a new object must not get into it
+    private uint _text = file.Links.Pairs.Select(p => Math.Max(p.First, p.Second)).Append(Largest(file, "spnd")).Max();
 
-    /// <summary>A copy of the object, and the old numbers of its parts with the new ones</summary>
-    public CdrObject Copy(CdrObject source, Dictionary<long, CdrObject>? copies = null)
+    /// <summary>Copies of objects that belong together, and the old numbers of their parts with the copies</summary>
+    public List<CdrObject> Copy(IEnumerable<CdrObject> sources, Dictionary<long, CdrObject> copies)
+    {
+        var numbers = new Dictionary<uint, uint>();
+        var result = sources.Select(s => Copy(s, copies, numbers)).ToList();
+        file.Links.Copy(numbers);
+        return result;
+    }
+
+    public CdrObject Copy(CdrObject source) => Copy(source, null, null);
+
+    private CdrObject Copy(CdrObject source, Dictionary<long, CdrObject>? copies, Dictionary<uint, uint>? numbers)
     {
         var chunk = source.Chunk.Copy();
         foreach (var part in chunk.All().Select(CdrObject.From).OfType<CdrObject>().ToList())
@@ -135,6 +148,7 @@ public sealed class CdrNumbers(CdrFile file)
             copies?.Add(part.Id, part);
             BitConverter.GetBytes(++_object).CopyTo(part.Chunk.Child("usdn")!.Data, 0);
             if (part.Chunk.Child("spnd") is not { } number) continue;
+            numbers?.Add(CdrFile.U32(number.Data, 0), _text + 1);
             BitConverter.GetBytes(++_text).CopyTo(number.Data, 0);
             if (part.Chunk.Child("txsm") is { } text) BitConverter.GetBytes(_text).CopyTo(text.Data, 0x2d);
         }

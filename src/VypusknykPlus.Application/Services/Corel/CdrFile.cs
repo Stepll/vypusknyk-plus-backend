@@ -21,9 +21,13 @@ public sealed class CdrChunk
     public CdrChunk? ChildList(string list) => Children.Find(c => c.List == list);
     public IEnumerable<CdrChunk> All() => Children.SelectMany(c => c.All()).Prepend(this);
 
+    /// <summary>The place and the numbers of a copy get changed byte by byte. Everything else, the shapes above all, is never changed in place,
+    /// so copies share it: a drawing may have thousands of shapes, and an order hundreds of names</summary>
     public CdrChunk Copy() => new()
     {
-        Id = Id, List = List, File = File, InlineLength = InlineLength, Data = [.. Data], Children = [.. Children.Select(c => c.Copy())],
+        Id = Id, List = List, File = File, InlineLength = InlineLength,
+        Data = Id is "bbox" or "obbx" or "trfd" or "txsm" or "usdn" or "spnd" ? [.. Data] : Data,
+        Children = Children.ConvertAll(c => c.Copy()),
     };
 }
 
@@ -43,6 +47,7 @@ public sealed class CdrFile
     private readonly string[] _files;
 
     public CdrChunk Tree { get; }
+    public CdrLinks Links { get; }
 
     private CdrFile(Stream stream)
     {
@@ -56,6 +61,7 @@ public sealed class CdrFile
         _files = Encoding.UTF8.GetString(_parts[List]).Split('\n');
         Tree = ReadChunk(_parts[Root], 0, 0, out _);
         if (Tree.Id != "RIFF" || !Tree.List!.StartsWith("CDR")) throw new InvalidDataException();
+        Links = new(Tree);
     }
 
     public static CdrFile Open(Stream stream)
@@ -81,21 +87,19 @@ public sealed class CdrFile
     {
         var data = _files.ToDictionary(f => f, _ => new MemoryStream());
         var root = new MemoryStream();
+        Links.Write(Tree);
         Write(Tree, root, data);
-        // Only what the tree needs is kept
-        foreach (var (file, content) in data) _parts[Data + file] = content.ToArray();
-        _parts[Root] = root.ToArray();
 
         using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
         foreach (var (name, packed) in _order)
         {
             using var entry = zip.CreateEntry(name, packed ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open();
-            entry.Write(_parts[name]);
+            // Only what the tree needs is kept
+            if (name == Root) root.WriteTo(entry);
+            else if (name.StartsWith(Data) && data.TryGetValue(name[Data.Length..], out var content)) content.WriteTo(entry);
+            else entry.Write(_parts[name]);
         }
     }
-
-    public byte[] Part(string name) => _parts[name];
-    public void SetPart(string name, byte[] content) => _parts[name] = content;
 
     private CdrChunk ReadChunk(byte[] b, int at, int depth, out int next)
     {
