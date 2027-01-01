@@ -135,11 +135,10 @@ public static class RibbonSheet
         var file = CdrFile.Blank();
         var page = new CdrPage(file);
         var maker = new CdrMaker(file, new(file));
-        // Only these fonts have letters drawn bold and slanting, a script font already is as it should be
-        var plain = design.Font is not ("Georgia" or "Times New Roman" or "Arial");
-        var main = new CdrFont(design.Font, 78 * unit, !plain, !plain);
+        var font = WorkshopFont.For(design.Font);
+        var main = font.Main(78 * unit);
 
-        var textWidth = FontWidths.Of(design.MainText, design.Font, !plain) * 78;
+        var textWidth = FontWidths.Of(design.MainText, font.Name, font.Bold) * 78;
         var textLeft = leftWidth + emblemGap;
         var before = SvgShapes.Read(design.LeftEmblem, leftWidth, leftHeight);
         var after = design.RightEmblem is null ? [] : SvgShapes.Read(design.RightEmblem, rightWidth, rightHeight);
@@ -168,17 +167,17 @@ public static class RibbonSheet
 
             void Small(string value, double size, double center, double y, double room)
             {
-                if (value != "") Text(value, new(design.Font, Math.Min(size, room / Width(value)) * unit, false, !plain), textLeft + center, y);
+                if (value != "") Text(value, font.Small(Math.Min(size, room / Width(value)) * unit), textLeft + center, y);
             }
-            void Text(string value, CdrFont font, double center, double y)
+            void Text(string value, CdrFont style, double center, double y)
             {
                 var (x, baseline) = Place(center, y);
-                ready.Add(maker.Text(value, font, x, baseline));
+                ready.Add(maker.Text(value, style, x, baseline));
             }
         }
         page.Replace(ready);
         file.Save(result);
 
-        double Width(string text) => FontWidths.Of(text, design.Font);
+        double Width(string text) => FontWidths.Of(text, font.Name);
     }
 }

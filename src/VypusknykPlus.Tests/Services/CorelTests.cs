@@ -359,6 +359,20 @@ public class CorelTests
         Assert.Equal(["Клас", "А Б", "1-А", "Клас", "В Г", "1-А"], Texts(await _sut.ForDesignAsync(1)));
     }
 
+    [Theory]
+    [InlineData("Lobster", "Country Western Script Black")]
+    [InlineData("Old Standard TT", "Clarendon Cn BT (Rus by me)")]
+    [InlineData("EB Garamond", "Palatino Linotype")]
+    [InlineData("Cormorant Infant", "Gabriola")]
+    [InlineData("Great Vibes", "Great Vibes")]
+    public void FreeFontOfTheSite_IsPrintedWithTheFontOfTheWorkshop(string free, string printed)
+    {
+        var result = new MemoryStream();
+        RibbonSheet.FromDesign(new("Випускник 2027", free, RibbonEmblems.Svg(2), null), [new RibbonPrint("Ім'я", "11-А", "Ліцей")], result);
+        Assert.All(Objects(result.ToArray()).Where(o => o.Text is not null), o => Assert.Equal(printed, o.Text!.Style["character"]!["latin"]!["font"]!.ToString()));
+        Assert.NotEqual(FontWidths.Of("Випускник", "немає"), FontWidths.Of("Випускник", printed)); // its letters are measured
+    }
+
     /// <summary>Other emblems are drawn once more as in a mirror, 3D print has another picture there</summary>
     [Theory]
     [InlineData(false)]
