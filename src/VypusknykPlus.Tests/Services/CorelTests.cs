@@ -361,6 +361,8 @@ public class CorelTests
 
     [Theory]
     [InlineData("Lobster", "Country Western Script Black")]
+    [InlineData("Vypusk Script", "ArtScript")]
+    [InlineData("Vypusk Script Bold", "Country Western Script Black")]
     [InlineData("Old Standard TT", "Clarendon Cn BT (Rus by me)")]
     [InlineData("EB Garamond", "Palatino Linotype")]
     [InlineData("Cormorant Infant", "Gabriola")]

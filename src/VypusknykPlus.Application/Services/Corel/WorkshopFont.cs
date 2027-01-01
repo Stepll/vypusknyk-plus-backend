@@ -11,7 +11,8 @@ public sealed record WorkshopFont(string Name, bool Italic, bool Bold, bool Smal
         "Georgia" or "Times New Roman" or "Arial" => new(family, true, true, false),
         "EB Garamond" => new("Palatino Linotype", true, true, false),
         "Old Standard TT" => new("Clarendon Cn BT (Rus by me)", false, true, true), // the workshop has only the bold one
-        "Lobster" => new("Country Western Script Black", false, false, false),
+        "Vypusk Script" => new("ArtScript", false, false, false),
+        "Vypusk Script Bold" or "Lobster" => new("Country Western Script Black", false, false, false),
         "Cormorant Infant" => new("Gabriola", false, false, false),
         _ => new(family, false, false, false), // a script font already is as it should be
     };
