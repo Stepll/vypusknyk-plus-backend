@@ -84,7 +84,7 @@ src/
     │   ├── Delivery.cs            # Number (DEL-YYYY-NNNN), SupplierId?, ExpectedDate, Status, IsDeleted
     │   ├── DeliveryItem.cs        # DeliveryId, ProductId, Material, Color, ExpectedQty, ReceivedQty, ReceivedAt?
     │   ├── RibbonPrintType.cs     # Name, Slug, PriceModifier, IsActive, SortOrder
-    │   ├── RibbonEmblem.cs        # Name, Slug, SvgKeyLeft?, SvgKeyRight?, IsActive, SortOrder
+    │   ├── RibbonEmblem.cs        # Name, Slug, SvgKeyLeft?, SvgKeyRight?, IsActive, SortOrder (номер у замовленнях, не змінюється), Position (місце у списку)
     │   ├── ConstructorIncompatibility.cs  # TypeA, SlugA, TypeB, IsWarning, Message; Targets[]
     │   ├── ConstructorIncompatibilityTarget.cs  # RuleId FK, SlugB
     │   ├── ConstructorForcedText.cs       # TriggerType, TriggerSlug, TargetField, Message; Values[]
@@ -321,6 +321,8 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 - **Пам'ять**: файли з шаблону складаються по одному (`OneAtATime`), бо кольоровий шаблон має понад 10 000 об'єктів. Більше за `MaxShapes` об'єктів на всі стрічки разом не складає, пише поділити замовлення.
 - Картинка аркуша: номер растру в об'єкті лежить з байта 48 властивості 30, колір `SPOT` (Pantone) береться з його RGB.
 - Емблеми конструктора без своїх SVG беруться з `RibbonEmblems`. У завантажених SVG у файл ідуть лише залиті фігури: емблема з самих ліній вийде порожньою.
+- `RibbonEmblem.SortOrder` це номер емблеми (`EmblemKey`) у замовленнях і дизайнах. Його дає сервер, він не змінюється й не повторюється навіть після видалення. Порядок у списку задає `Position`.
+- Емблеми майстерні (ID 7–25) узято з файлу Corel і збережено лише в MinIO та базі, у репозиторії їх немає. Це один контур `evenodd` без ліній, `viewBox` від нуля. Нову емблему, яка не підходить для 3Д, треба додати до правила несумісності.
 - Ширина написів рахується за `font-widths.json`, новий шрифт конструктора треба додати туди, інакше рахує як для Georgia. Шрифти мають стояти на комп'ютері, де відкривають файл (Georgia, Times New Roman, Great Vibes), інакше Corel попередить і підставить інші.
 - Після зміни в цьому коді відкрити готовий файл у CorelDRAW: тести перевіряють лише те, що файл читається назад. Файлів майстерні в репозиторій не додавати, він відкритий.
 
@@ -434,7 +436,7 @@ JWT з роллю `"Admin"` + custom claims: `roleId`, `roleName`, `roleColor`, 
 ### Конструктор — емблеми
 | Метод | Шлях | Опис |
 |-------|------|------|
-| GET | /api/v1/ribbon-emblems | Публічний список активних |
+| GET | /api/v1/ribbon-emblems | Публічний список активних, `?withHidden=true` додає приховані (для раніше зроблених стрічок) |
 | GET | /api/v1/admin/ribbon-emblems | Адмін список усіх |
 | POST | /api/v1/admin/ribbon-emblems | Створити |
 | PUT | /api/v1/admin/ribbon-emblems/{id} | Оновити |

@@ -341,7 +341,7 @@ public class ShopAssistant(
         result.Add("textColor", printColors.Where(o => o.IsForMainText).Select(o => new RibbonChoice(o.Slug, o.Name)));
         result.Add("extraTextColor", printColors.Where(o => o.IsForExtraText).Select(o => new RibbonChoice(o.Slug, o.Name)));
         result.Add("font", (await db.RibbonFonts.Where(o => o.IsActive).OrderBy(o => o.SortOrder).ToListAsync()).Select(o => new RibbonChoice(o.Slug, o.Name)));
-        result.Add("emblem", (await db.RibbonEmblems.Where(o => o.IsActive).OrderBy(o => o.SortOrder).ToListAsync()).Select(o => new RibbonChoice(o.Slug, o.Name, Key: o.SortOrder)));
+        result.Add("emblem", (await db.RibbonEmblems.Where(o => o.IsActive).OrderBy(o => o.Position).ThenBy(o => o.Id).ToListAsync()).Select(o => new RibbonChoice(o.Slug, o.Name, Key: o.SortOrder)));
         return result;
     }
 

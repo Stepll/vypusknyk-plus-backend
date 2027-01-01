@@ -19,12 +19,13 @@ public class RibbonEmblemsController : ControllerBase
         _imageService = imageService;
     }
 
+    /// <param name="withHidden">For ribbons made earlier: their emblem may be hidden since then</param>
     [HttpGet]
-    public async Task<IActionResult> GetActive()
+    public async Task<IActionResult> GetActive([FromQuery] bool withHidden = false)
     {
         var rows = await _db.RibbonEmblems
-            .Where(e => e.IsActive)
-            .OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
+            .Where(e => e.IsActive || withHidden)
+            .OrderBy(e => e.Position).ThenBy(e => e.Id)
             .ToListAsync();
         return Ok(rows.Select(e => new RibbonEmblemResponse
         {
@@ -35,6 +36,7 @@ public class RibbonEmblemsController : ControllerBase
             SvgUrlRight = _imageService.GetPublicUrl(e.SvgKeyRight),
             IsActive    = e.IsActive,
             SortOrder   = e.SortOrder,
+            Position    = e.Position,
         }));
     }
 }

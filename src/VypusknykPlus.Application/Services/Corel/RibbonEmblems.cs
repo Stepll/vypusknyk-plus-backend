@@ -13,7 +13,8 @@ public static class RibbonEmblems
         2 => "<path fill-rule=\"evenodd\" d=\"M11 4h26a3 3 0 0 1 3 3v32a3 3 0 0 1 -3 3h-26a3 3 0 0 1 -3 -3v-32a3 3 0 0 1 3 -3zM14 12h20v2.5h-20zM14 18h20v2.5h-20zM14 24h14v2.5h-14z\"/><circle cx=\"33\" cy=\"38\" r=\"5\"/>",
         3 => "<path d=\"M24 43C24 43 4 30 4 17C4 11 9 7 14 7C18 7 22 9.5 24 13C26 9.5 30 7 34 7C39 7 44 11 44 17C44 30 24 43 24 43Z\"/>",
         4 => "<path d=\"M24 46 L20 30C17 26 17 16 20 10C21.5 7 26.5 7 28 10C31 16 31 26 28 30Z\"/><path d=\"M19 10C18 6 21 2 24 2C27 2 30 6 29 10Z\"/>",
-        _ => Star,
+        1 or 5 => Star,
+        _ => "",
     } + "</svg>";
 
     /// <summary>The 3D star stands on both sides even without files</summary>

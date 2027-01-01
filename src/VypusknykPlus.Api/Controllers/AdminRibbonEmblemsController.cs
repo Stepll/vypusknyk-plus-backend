@@ -30,7 +30,7 @@ public class AdminRibbonEmblemsController : ControllerBase
         var rows = await _db.RibbonEmblems
             .IgnoreQueryFilters()
             .Where(e => !e.IsDeleted)
-            .OrderBy(e => e.SortOrder).ThenBy(e => e.Id)
+            .OrderBy(e => e.Position).ThenBy(e => e.Id)
             .ToListAsync();
         return Ok(rows.Select(Map));
     }
@@ -46,12 +46,15 @@ public class AdminRibbonEmblemsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(SaveRibbonEmblemRequest req)
     {
+        var all = _db.RibbonEmblems.IgnoreQueryFilters();
         var e = new RibbonEmblem
         {
             Name      = req.Name,
             Slug      = req.Slug,
             IsActive  = req.IsActive,
-            SortOrder = req.SortOrder,
+            // Numbers of deleted emblems stay in old orders, so they are never given again
+            SortOrder = (await all.MaxAsync(x => (int?)x.SortOrder) ?? -1) + 1,
+            Position  = req.Position ?? (await all.MaxAsync(x => (int?)x.Position) ?? 0) + 10,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
@@ -70,7 +73,7 @@ public class AdminRibbonEmblemsController : ControllerBase
         e.Name      = req.Name;
         e.Slug      = req.Slug;
         e.IsActive  = req.IsActive;
-        e.SortOrder = req.SortOrder;
+        e.Position  = req.Position ?? e.Position;
         e.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return Ok(Map(e));
@@ -139,5 +142,6 @@ public class AdminRibbonEmblemsController : ControllerBase
         SvgUrlRight = _imageService.GetPublicUrl(e.SvgKeyRight),
         IsActive    = e.IsActive,
         SortOrder   = e.SortOrder,
+        Position    = e.Position,
     };
 }

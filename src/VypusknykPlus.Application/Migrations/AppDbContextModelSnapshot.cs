@@ -2554,6 +2554,9 @@ namespace VypusknykPlus.Application.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2571,6 +2574,9 @@ namespace VypusknykPlus.Application.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SortOrder")
+                        .IsUnique();
 
                     b.ToTable("RibbonEmblems");
                 });

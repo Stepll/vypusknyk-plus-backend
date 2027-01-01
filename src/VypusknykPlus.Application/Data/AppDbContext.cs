@@ -137,6 +137,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<RibbonFont>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<RibbonPrintType>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<RibbonEmblem>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<RibbonEmblem>().HasIndex(e => e.SortOrder).IsUnique();
         modelBuilder.Entity<ConstructorIncompatibility>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<ConstructorForcedText>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<ChatConversation>().HasQueryFilter(e => !e.IsDeleted);
