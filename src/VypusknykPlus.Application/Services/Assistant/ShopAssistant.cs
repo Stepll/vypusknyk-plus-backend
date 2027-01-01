@@ -27,10 +27,10 @@ public class ShopAssistant(
     {
         var settings = await SettingsAsync("catalog_enabled", "Каталог тимчасово недоступний");
         var all = await db.Products.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description, p.Attributes, p.Availability, p.Sku }).ToListAsync();
-        var words = (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            .Select(p => new { p.Id, p.Name, Category = p.Category.Name, p.Color, p.Price, p.MinOrder, p.Description, p.Attributes, p.Availability }).ToListAsync();
+        var matches = await ProductSearch.FindAsync(db.Products, search);
         var found = all.Where(p => string.IsNullOrWhiteSpace(category) || Has(p.Category, category.Trim()))
-            .Where(p => words.All(w => Has(p.Name, w) || Has(p.Description, w) || Has(p.Category, w) || Has(p.Sku ?? "", w) || p.Attributes.Any(a => Has(a.Value, w)))).ToList();
+            .Where(p => matches is null || matches.ContainsKey(p.Id)).OrderBy(p => matches?[p.Id]).ToList();
         var prices = new RibbonPrices(settings);
         // A long list with every description does not fit into a chat
         var brief = found.Count > 20;

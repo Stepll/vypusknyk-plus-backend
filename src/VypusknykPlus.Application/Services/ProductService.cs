@@ -37,13 +37,13 @@ public class ProductService : IProductService
         if (colors.Length > 0) q = q.Where(p => p.Color != null && colors.Contains(p.Color));
         if (query.IsNew) q = q.Where(p => p.IsNew);
 
-        // Search by name and description
-        if (!string.IsNullOrWhiteSpace(query.Search))
+        var found = await ProductSearch.FindAsync(_db.Products, query.Search);
+        List<long> At(ProductSearch.Match match) => found is null ? [] : [.. found.Where(f => f.Value == match).Select(f => f.Key)];
+        var (inName, inNameStem, inDetails) = (At(ProductSearch.Match.Name), At(ProductSearch.Match.NameStem), At(ProductSearch.Match.Details));
+        if (found is not null)
         {
-            var search = query.Search.ToLower();
-            q = q.Where(p => p.Name.ToLower().Contains(search) ||
-                             p.Description.ToLower().Contains(search) ||
-                             p.Sku != null && p.Sku.ToLower().Contains(search));
+            var ids = found.Keys.ToList();
+            q = q.Where(p => ids.Contains(p.Id));
         }
 
         // Sort
@@ -54,6 +54,11 @@ public class ProductService : IProductService
             "name-asc" => q.OrderBy(p => p.Name),
             // One product of every category: the most popular one
             _ when query.OnePerCategory => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock).ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt),
+            // What was found in the name goes before what was found in the description
+            _ when found is not null => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock)
+                .ThenBy(p => inName.Contains(p.Id) ? 0 : inNameStem.Contains(p.Id) ? 1 : inDetails.Contains(p.Id) ? 2 : 3)
+                .ThenBy(p => p.Category.Order).ThenBy(p => p.CategoryId)
+                .ThenByDescending(p => p.Popular).ThenByDescending(p => p.CreatedAt),
             // The catalog goes by the order of categories set in the admin panel, products with the most variants first
             _ => q.OrderBy(p => p.Availability == ProductAvailability.OutOfStock)
                 .ThenBy(p => p.Category.Order).ThenBy(p => p.CategoryId)
@@ -74,6 +79,7 @@ public class ProductService : IProductService
                 .Select(p => new { p.Id, p.VariantGroup, p.Price, p.Popular, Out = p.Availability == ProductAvailability.OutOfStock }).ToListAsync();
             // A list by price goes by the price on the card, the lowest of the group. Any other shows the popular variant or the first one added
             var first = variants.OrderBy(p => p.Out)
+                .ThenBy(p => found?[p.Id])
                 .ThenBy(p => query.Sort?.ToLower() is "price-asc" or "price-desc" ? p.Price : 0)
                 .ThenByDescending(p => p.Popular).ThenBy(p => p.Id)
                 .DistinctBy(p => p.VariantGroup).Select(p => p.Id).ToList();
@@ -121,9 +127,17 @@ public class ProductService : IProductService
         return response;
     }
 
-    public Task<List<ProductFacet>> GetFacetsAsync() =>
-        _db.Products.GroupBy(p => new { p.CategoryId, p.SubcategoryId, p.Color, p.IsNew })
+    public async Task<List<ProductFacet>> GetFacetsAsync(string? search = null)
+    {
+        IQueryable<Product> products = _db.Products;
+        if (await ProductSearch.FindAsync(products, search) is { } found)
+        {
+            var ids = found.Keys.ToList();
+            products = products.Where(p => ids.Contains(p.Id));
+        }
+        return await products.GroupBy(p => new { p.CategoryId, p.SubcategoryId, p.Color, p.IsNew })
             .Select(g => new ProductFacet(g.Key.CategoryId, g.Key.SubcategoryId, g.Key.Color, g.Key.IsNew, g.Count())).ToListAsync();
+    }
 
     public async Task<List<ProductResponse>> GetRelatedAsync(long id)
     {

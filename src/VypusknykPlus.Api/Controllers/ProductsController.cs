@@ -23,7 +23,7 @@ public class ProductsController(IProductService productService, IAppSettingsServ
     }
 
     [HttpGet("facets")]
-    public async Task<ActionResult<List<ProductFacet>>> GetFacets() => Ok(await productService.GetFacetsAsync());
+    public async Task<ActionResult<List<ProductFacet>>> GetFacets([FromQuery] string? search) => Ok(await productService.GetFacetsAsync(search));
 
     [HttpGet("{id:long}/related")]
     public async Task<ActionResult<List<ProductResponse>>> GetRelated(long id) => Ok(await productService.GetRelatedAsync(id));

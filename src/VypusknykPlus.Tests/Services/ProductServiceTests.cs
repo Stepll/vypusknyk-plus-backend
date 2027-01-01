@@ -70,6 +70,29 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_BestFirst_AndFacetsOfWhatIsFound()
+    {
+        _db.Products.AddRange(
+            new Product { Id = 11, Name = "Брошка", CategoryId = 2, Price = 1, Description = "Для завуча" },
+            new Product { Id = 12, Name = "Стрічка", CategoryId = 1, Price = 2, Attributes = [new("Напис", "Завуч"), new("Подія", "Останній дзвоник")] },
+            new Product { Id = 13, Name = "Стрічка «Завуч» синя", CategoryId = 1, Price = 3, VariantGroup = "z" },
+            new Product { Id = 14, Name = "Стрічка «Завучі» біла", CategoryId = 1, Price = 2, VariantGroup = "z", Popular = true },
+            new Product { Id = 15, Name = "Дзвоник", CategoryId = 2, Price = 2 });
+        await _db.SaveChangesAsync();
+
+        Assert.Equal("13 14 12", await Ids(new() { Search = "завуч", Sort = "popular" }));
+        Assert.Equal("12 14 13", await Ids(new() { Search = "завуч", Sort = "price-asc" }));
+        Assert.Equal("13 12", await Ids(new() { Search = "завуч", Sort = "popular", OnePerGroup = true }));
+        Assert.Equal("15", await Ids(new() { Search = "дзвоник" })); // the event is not what the ribbon looks like
+        Assert.Equal("11", await Ids(new() { Search = "брошка завучу" }));
+        Assert.Equal("2", await Ids(new() { Search = "біла стрічка", Subcategory = "7" }));
+        Assert.Equal("", await Ids(new() { Search = "прихована" }));
+        Assert.Equal(await Ids(new()), await Ids(new() { Search = " ! " }));
+        Assert.Equal([new ProductFacet(1, null, null, false, 3)], await _sut.GetFacetsAsync("завуч"));
+        Assert.Empty(await _sut.GetFacetsAsync("козак"));
+    }
+
+    [Fact]
     public async Task Facets_CountWhatIsSold()
     {
         var facets = await _sut.GetFacetsAsync();
