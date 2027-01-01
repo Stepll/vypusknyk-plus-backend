@@ -49,7 +49,7 @@ public class CustomerNotifierTests
         await _sut.StatusChangedAsync(9, "Виробництво");
 
         Assert.Equal(["buyer@example.com", "account@example.com"], _sent.Select(s => s.To));
-        Assert.Contains("<strong>9</strong>", _sent[0].Body);
+        Assert.Contains("<strong>1–9</strong>", _sent[0].Body);
         Assert.DoesNotContain("<b>Оля", _sent[0].Body);
         Assert.DoesNotContain("https://shop", _sent[0].Body);
         Assert.Contains("https://shop/orders/8", _sent[1].Body);
@@ -139,9 +139,13 @@ public class CustomerNotifierTests
         }, paid));
 
     [Fact]
-    public void ProductionDays_LongerInPeakSeason()
+    public void ProductionDays_AreARange_AndOneNumberInPeakSeason()
     {
-        Assert.Equal(7, CustomerNotifier.ProductionDays(new Dictionary<string, string>()));
-        Assert.Equal(12, CustomerNotifier.ProductionDays(new Dictionary<string, string> { ["peak_season_mode"] = "true", ["production_days_peak"] = "12" }));
+        static string Days(params (string Key, string Value)[] settings) => CustomerNotifier.ProductionDays(settings.ToDictionary(s => s.Key, s => s.Value));
+        Assert.Equal("1–5", Days());
+        Assert.Equal("2–7", Days(("production_days_from", "2"), ("production_days", "7")));
+        Assert.Equal("3", Days(("production_days_from", "3"), ("production_days", "3")));
+        Assert.Equal("7", Days(("production_days_from", "0"), ("production_days", "7")));
+        Assert.Equal("12", Days(("peak_season_mode", "true"), ("production_days_peak", "12")));
     }
 }

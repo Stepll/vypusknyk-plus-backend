@@ -360,7 +360,7 @@ public class ShopAssistant(
 
     /// <summary>A bare number was read as calendar days, which promises the order too early.</summary>
     private static string ProductionTime(Dictionary<string, string> settings) =>
-        $"{CustomerNotifier.ProductionDays(settings)} робочих днів після підтвердження й оплати, далі доставка";
+        $"{CustomerNotifier.ProductionDays(settings)} робочих днів після підтвердження й оплати, далі доставка. Іменні стрічки з передоплатою робимо першими";
 
     private static object Problems(NameCheck check) =>
         check.Problems.Select(p => new { class_name = p.ClassName, name = p.Name, problem = p.Problem, suggestion = p.Suggestion });

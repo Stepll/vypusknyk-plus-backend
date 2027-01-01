@@ -188,7 +188,7 @@ src/
         │   # GetPublicAsync() → Dictionary<string,string> (всі налаштування для публічного API)
         │   # GetAllAsync() → AppSettingResponse[] (для адмін-панелі, з group/label/type)
         │   # UpdateManyAsync(requests[]) → bulk upsert
-        │   # Налаштування: min_order_amount, free_delivery_threshold, production_days,
+        │   # Налаштування: min_order_amount, free_delivery_threshold, production_days_from, production_days,
         │   #   catalog_enabled, constructor_enabled, online_payment_enabled, maintenance_mode, maintenance_text,
         │   #   ribbon_max_text_length, ribbon_max_school_length, badge_max_top/bottom_text_length,
         │   #   certificate_max_body_length, peak_season_mode, peak_season_banner_text,

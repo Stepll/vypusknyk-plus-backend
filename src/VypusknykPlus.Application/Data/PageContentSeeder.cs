@@ -128,8 +128,8 @@ public static class PageContentSeeder
                 phone = "+380 (67) 671-45-10",
                 phoneHref = "tel:+380676714510",
                 email = "vypusk.org@gmail.com",
-                instagramHandle = "@vypusknyk.plus",
-                instagramHref = "https://instagram.com/vypusknyk.plus",
+                instagramHandle = "@vypusk_org",
+                instagramHref = "https://www.instagram.com/vypusk_org/",
                 businessHours = "Пн–Пт, 9:00–18:00"
             }
         },
@@ -201,8 +201,8 @@ public static class PageContentSeeder
                 phone = "+380 (67) 671-45-10",
                 phoneHref = "tel:+380676714510",
                 email = "vypusk.org@gmail.com",
-                instagramHandle = "@vypusknyk.plus",
-                instagramHref = "https://instagram.com/vypusknyk.plus",
+                instagramHandle = "@vypusk_org",
+                instagramHref = "https://www.instagram.com/vypusk_org/",
                 businessHours = "Пн–Пт, 9:00–18:00"
             },
             wholesale = new

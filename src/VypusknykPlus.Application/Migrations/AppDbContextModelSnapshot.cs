@@ -1759,7 +1759,7 @@ namespace VypusknykPlus.Application.Migrations
                             CategoryId = 1L,
                             Color = "coral",
                             CreatedAt = new DateTime(2026, 4, 8, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Description = "Класична атласна стрічка з індивідуальним написом. Матеріал — поліестер 100%, ширина 10 см.",
+                            Description = "Класична атласна стрічка з індивідуальним написом. Ширина 10 см, довжина 190 см.",
                             IsDeleted = false,
                             IsNew = false,
                             IsRemoved = false,

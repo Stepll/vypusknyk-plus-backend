@@ -16,8 +16,9 @@ public static class AppSettingSeeder
             // orders
             new() { Key = "min_order_amount",        Value = "0",     Type = "number",  Group = "orders",      Label = "Мінімальна сума замовлення",           Description = "У гривнях, 0 = без мінімальної суми", UpdatedAt = now },
             new() { Key = "free_delivery_threshold", Value = "1500",  Type = "number",  Group = "orders",      Label = "Безкоштовна доставка від",             Description = "Сума замовлення від якої доставка безкоштовна", UpdatedAt = now },
-            new() { Key = "production_days",         Value = "7",     Type = "number",  Group = "orders",      Label = "Орієнтовний термін виготовлення",       Description = "Стандартна кількість робочих днів на виготовлення", UpdatedAt = now },
-            new() { Key = "production_days_peak",    Value = "14",    Type = "number",  Group = "orders",      Label = "Термін виготовлення (сезонний)",        Description = "Кількість днів у пік сезону (травень–червень)", UpdatedAt = now },
+            new() { Key = "production_days_from",    Value = "1",     Type = "number",  Group = "orders",      Label = "Термін виготовлення, від",              Description = "Робочих днів, коли роботи мало", UpdatedAt = now },
+            new() { Key = "production_days",         Value = "5",     Type = "number",  Group = "orders",      Label = "Термін виготовлення, до",               Description = "Робочих днів, коли роботи багато. На сайті буде «від–до», наприклад 1–5", UpdatedAt = now },
+            new() { Key = "production_days_peak",    Value = "5",     Type = "number",  Group = "orders",      Label = "Термін виготовлення в сезон",           Description = "Робочих днів. Показується замість «від–до», коли ввімкнено режим сезонного навантаження", UpdatedAt = now },
 
             // prices
             new() { Key = "price_ribbon", Value = "60", Type = "number", Group = "prices", Label = "Атласна стрічка", Description = "Друк фольгою чи плівкою, без імені", UpdatedAt = now },

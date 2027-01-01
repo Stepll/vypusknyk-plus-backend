@@ -143,7 +143,7 @@ public class ShopAssistantTests : IDisposable
         await _db.SaveChangesAsync();
         var answer = (await Read(_sut.OrderStatusAsync(order.OrderNumber, Phone))).ToString();
         Assert.Contains("Прийнято", answer);
-        Assert.Contains("7 робочих днів", answer);
+        Assert.Contains("1–5 робочих днів", answer);
         Assert.Contains("після оплати", answer);
         foreach (var personal in new[] { "Коваль", "Київ", "501112233" }) Assert.DoesNotContain(personal, answer);
 

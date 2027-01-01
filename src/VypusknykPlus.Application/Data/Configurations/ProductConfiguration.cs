@@ -64,7 +64,7 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             MinOrder = 10,
             Popular = true,
             IsNew = false,
-            Description = "Класична атласна стрічка з індивідуальним написом. Матеріал — поліестер 100%, ширина 10 см.",
+            Description = "Класична атласна стрічка з індивідуальним написом. Ширина 10 см, довжина 190 см.",
             Tags = ["випускний", "атлас", "іменна"],
             CreatedAt = SeedDate,
             UpdatedAt = SeedDate

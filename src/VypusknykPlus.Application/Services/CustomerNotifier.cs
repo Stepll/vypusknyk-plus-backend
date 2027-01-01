@@ -86,7 +86,7 @@ public class CustomerNotifier(
             """;
     }
 
-    public static string ProductionText(string orderNumber, int days) => $"""
+    public static string ProductionText(string orderNumber, string days) => $"""
         <p>Ми почали виготовляти ваше замовлення <strong>{E(orderNumber)}</strong>.</p>
         <p>Орієнтовний строк виготовлення, робочих днів: <strong>{days}</strong>. Напишемо вам, коли відправимо посилку.</p>
         """;
@@ -119,12 +119,13 @@ public class CustomerNotifier(
             """;
     }
 
-    /// <summary>The same rule as productionDays in shopTerms.ts of the shop.</summary>
-    public static int ProductionDays(IReadOnlyDictionary<string, string> settings)
+    /// <summary>Working days to make an order, «1–5» or «5» in the season. The same rule as productionDays in shopTerms.ts of the shop.</summary>
+    public static string ProductionDays(IReadOnlyDictionary<string, string> settings)
     {
-        var peak = settings.TryGetValue("peak_season_mode", out var mode) && mode == "true";
-        return settings.TryGetValue(peak ? "production_days_peak" : "production_days", out var v) && int.TryParse(v, out var days)
-            ? days : peak ? 14 : 7;
+        int Days(string key, int usual) => settings.TryGetValue(key, out var v) && int.TryParse(v, out var days) ? days : usual;
+        var peak = settings.GetValueOrDefault("peak_season_mode") == "true";
+        var (from, to) = (Days("production_days_from", 1), Days(peak ? "production_days_peak" : "production_days", 5));
+        return peak || from < 1 || from >= to ? $"{to}" : $"{from}–{to}";
     }
 
     private string Page(Order order, string text)
