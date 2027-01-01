@@ -28,6 +28,7 @@ public class AppDbContext : DbContext
     public DbSet<TelegramAccount> TelegramAccounts => Set<TelegramAccount>();
     public DbSet<TelegramMessage> TelegramMessages => Set<TelegramMessage>();
     public DbSet<DailyCounter> DailyCounters => Set<DailyCounter>();
+    public DbSet<AdsSettings> AdsSettings => Set<AdsSettings>();
     public DbSet<Role> Roles => Set<Role>();
 
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();

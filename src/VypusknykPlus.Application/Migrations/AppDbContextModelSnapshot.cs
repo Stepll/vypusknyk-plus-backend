@@ -177,6 +177,27 @@ namespace VypusknykPlus.Application.Migrations
                     b.ToTable("AdminSecurities");
                 });
 
+            modelBuilder.Entity("VypusknykPlus.Application.Entities.AdsSettings", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("MonthlyLimit")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AdsSettings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1L,
+                            MonthlyLimit = 5000m
+                        });
+                });
+
             modelBuilder.Entity("VypusknykPlus.Application.Entities.AppSetting", b =>
                 {
                     b.Property<string>("Key")
