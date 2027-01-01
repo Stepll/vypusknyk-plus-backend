@@ -238,10 +238,10 @@ public class CorelService(AppDbContext db, IPrivateFiles storage, IImageService 
         var font = (family ?? "").Split(',')[0].Trim(' ', '\'', '"') is { Length: > 0 } first ? first : "Georgia";
         var emblem = await db.RibbonEmblems.IgnoreQueryFilters().Where(e => e.SortOrder == emblemKey).OrderBy(e => e.IsDeleted).FirstOrDefaultAsync();
         var left = emblem?.SvgKeyLeft is { } l ? await images.ReadTextAsync(l) : RibbonEmblems.Svg(emblemKey);
-        var right = emblem?.SvgKeyRight is { } r ? await images.ReadTextAsync(r) : RibbonEmblems.HasRight(emblemKey) ? left : null;
+        var right = emblem?.SvgKeyRight is { } r ? await images.ReadTextAsync(r) : null;
 
         using var result = new MemoryStream();
-        RibbonSheet.FromDesign(new(text, font, left, right), ribbons, result);
+        RibbonSheet.FromDesign(new(text, font, left, right, emblemKey == RibbonEmblems.Print3D), ribbons, result);
         return result.ToArray();
     }
 

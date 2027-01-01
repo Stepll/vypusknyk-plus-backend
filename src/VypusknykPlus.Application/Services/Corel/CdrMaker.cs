@@ -62,7 +62,8 @@ public sealed class CdrMaker
     }
 
     /// <summary>A black shape without a line around it. The points are in millimetres, y goes up</summary>
-    public CdrObject Curve(VectorPath path)
+    /// <param name="white">How dark white shapes are, in per cent: on a sheet without a ribbon they would not be seen</param>
+    public CdrObject Curve(VectorPath path, int white = 0)
     {
         var result = _numbers.Copy(CdrObject.From(Samples.Value.Curve)!);
         var points = path.Points;
@@ -79,7 +80,7 @@ public sealed class CdrMaker
 
         var style = result.Properties.StyleJson!;
         var fill = (JsonObject)style["fill"]!;
-        fill["primaryColor"] = $"CMYK,USER,0,0,0,{(path.White ? 0 : 100)},100,00000000-0000-0000-0000-000000000000";
+        fill["primaryColor"] = $"CMYK,USER,0,0,0,{(path.White ? white : 100)},100,00000000-0000-0000-0000-000000000000";
         fill["winding"] = path.EvenOdd ? "0" : "1";
         result.Properties.StyleJson = style;
         result.Chunk.ChildList("lgob")!.Child("loda")!.Data = result.Properties.ToBytes();

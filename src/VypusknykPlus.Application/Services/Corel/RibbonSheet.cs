@@ -20,7 +20,7 @@ public sealed record RibbonPrint(string Name, string Class, string School)
 public sealed record RibbonFields(long? Name, long? Class, long? School);
 
 /// <summary>A ribbon made in the constructor. The font is the first family of the CSS list, the emblems are SVG files</summary>
-public sealed record RibbonDesign(string MainText, string Font, string LeftEmblem, string? RightEmblem);
+public sealed record RibbonDesign(string MainText, string Font, string LeftEmblem, string? RightEmblem, bool Is3D = false);
 
 /// <summary>Files for printing: ribbons lie one under another from the top left corner of the page, as large as they are in life</summary>
 public static class RibbonSheet
@@ -129,7 +129,9 @@ public static class RibbonSheet
     /// <summary>Draws the ribbon as the constructor shows it: the numbers are the ones of ribbonLayout.ts in the shop, where a ribbon is 140 high</summary>
     public static void FromDesign(RibbonDesign design, IReadOnlyList<RibbonPrint> ribbons, Stream result)
     {
-        const double unit = RibbonHeight / 140, emblemWidth = 48 * 1.7, emblemHeight = 52 * 1.7, emblemGap = 14;
+        const double unit = RibbonHeight / 140, emblemGap = 14;
+        var (leftWidth, leftHeight) = design.Is3D ? (94 * 1.7, 62 * 1.7) : (48 * 1.7, 52 * 1.7);
+        var (rightWidth, rightHeight) = design.Is3D ? (90.5 * 1.7, 65 * 1.7) : (leftWidth, leftHeight);
         var file = CdrFile.Blank();
         var page = new CdrPage(file);
         var maker = new CdrMaker(file, new(file));
@@ -138,9 +140,9 @@ public static class RibbonSheet
         var main = new CdrFont(design.Font, 78 * unit, !plain, !plain);
 
         var textWidth = FontWidths.Of(design.MainText, design.Font, !plain) * 78;
-        var textLeft = emblemWidth + emblemGap;
-        var emblem = SvgShapes.Read(design.LeftEmblem, emblemWidth, emblemHeight);
-        var mirrored = design.RightEmblem is null ? [] : SvgShapes.Read(design.RightEmblem, emblemWidth, emblemHeight);
+        var textLeft = leftWidth + emblemGap;
+        var before = SvgShapes.Read(design.LeftEmblem, leftWidth, leftHeight);
+        var after = design.RightEmblem is null ? [] : SvgShapes.Read(design.RightEmblem, rightWidth, rightHeight);
 
         var ready = new List<CdrObject>();
         for (var i = 0; i < ribbons.Count; i++)
@@ -151,9 +153,10 @@ public static class RibbonSheet
             (double, double) Place(double x, double y) => (left + x * unit, top - y * unit);
 
             // An SVG begins with what lies at the bottom, Corel with what lies on top
-            var emblemTop = (140 - emblemHeight) / 2;
-            ready.AddRange(Enumerable.Reverse(emblem).Select(p => maker.Curve(p.Transform((x, y) => Place(x, y + emblemTop)))));
-            ready.AddRange(Enumerable.Reverse(mirrored).Select(p => maker.Curve(p.Transform((x, y) => Place(textLeft + textWidth + emblemGap + emblemWidth - x, y + emblemTop)))));
+            var right = textLeft + textWidth + emblemGap;
+            var white = design.Is3D ? 25 : 0;
+            ready.AddRange(Enumerable.Reverse(before).Select(p => maker.Curve(p.Transform((x, y) => Place(x, y + (140 - leftHeight) / 2)), white)));
+            ready.AddRange(Enumerable.Reverse(after).Select(p => maker.Curve(p.Transform((x, y) => Place(design.Is3D ? right + x : right + rightWidth - x, y + (140 - rightHeight) / 2)), white)));
             Text(design.MainText, main, textLeft + textWidth / 2, print.Name == "" ? 96 : 100);
             Small(print.Name, 24, textWidth * 0.365, 38, Math.Min(textWidth * 0.73, textWidth));
             Small(print.Class, 24, textWidth * 0.14, 126, textWidth * 0.28);

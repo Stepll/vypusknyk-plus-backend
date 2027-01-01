@@ -65,7 +65,17 @@ public class RibbonEmblemTests : IDisposable
         (await _db.RibbonEmblems.SingleAsync(e => e.Slug == "star")).IsActive = false;
         await _db.SaveChangesAsync();
         Assert.Equal(["bell"], await ShownAsync());
-        Assert.Equal(["bell", "star"], await ShownAsync(withHidden: true));
+        Assert.Equal(["bell", "star", "owl"], await ShownAsync(withHidden: true));
+    }
+
+    [Fact]
+    public async Task DeletedEmblem_IsSeenInTheAdminOnlyByOrders()
+    {
+        Assert.Equal(["bell", "star"], await ListedAsync(false));
+        Assert.Equal(["bell", "star", "owl"], await ListedAsync(true));
+
+        async Task<IEnumerable<string>> ListedAsync(bool withDeleted) =>
+            Assert.IsAssignableFrom<IEnumerable<RibbonEmblemResponse>>(Assert.IsType<OkObjectResult>(await _sut.GetAll(withDeleted)).Value).Select(e => e.Slug);
     }
 
     private async Task<IEnumerable<string>> ShownAsync(bool withHidden = false) => Assert.IsAssignableFrom<IEnumerable<RibbonEmblemResponse>>(

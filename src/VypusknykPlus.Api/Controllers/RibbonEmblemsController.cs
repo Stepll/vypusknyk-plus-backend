@@ -19,12 +19,12 @@ public class RibbonEmblemsController : ControllerBase
         _imageService = imageService;
     }
 
-    /// <param name="withHidden">For ribbons made earlier: their emblem may be hidden since then</param>
+    /// <param name="withHidden">For ribbons made earlier: their emblem may be hidden or deleted since then</param>
     [HttpGet]
     public async Task<IActionResult> GetActive([FromQuery] bool withHidden = false)
     {
-        var rows = await _db.RibbonEmblems
-            .Where(e => e.IsActive || withHidden)
+        var all = withHidden ? _db.RibbonEmblems.IgnoreQueryFilters() : _db.RibbonEmblems.Where(e => e.IsActive);
+        var rows = await all
             .OrderBy(e => e.Position).ThenBy(e => e.Id)
             .ToListAsync();
         return Ok(rows.Select(e => new RibbonEmblemResponse

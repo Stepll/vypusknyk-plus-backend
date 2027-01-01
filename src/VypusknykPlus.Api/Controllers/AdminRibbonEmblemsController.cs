@@ -24,12 +24,13 @@ public class AdminRibbonEmblemsController : ControllerBase
         _imageService = imageService;
     }
 
+    /// <param name="withDeleted">For orders and designs made earlier</param>
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] bool withDeleted = false)
     {
         var rows = await _db.RibbonEmblems
             .IgnoreQueryFilters()
-            .Where(e => !e.IsDeleted)
+            .Where(e => !e.IsDeleted || withDeleted)
             .OrderBy(e => e.Position).ThenBy(e => e.Id)
             .ToListAsync();
         return Ok(rows.Select(Map));

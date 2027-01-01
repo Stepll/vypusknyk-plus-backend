@@ -359,6 +359,24 @@ public class CorelTests
         Assert.Equal(["Клас", "А Б", "1-А", "Клас", "В Г", "1-А"], Texts(await _sut.ForDesignAsync(1)));
     }
 
+    /// <summary>Other emblems are drawn once more as in a mirror, 3D print has another picture there</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RightEmblem_IsMirroredUnlessThePrintIs3D(bool is3D)
+    {
+        const string leftHalf = "<svg viewBox=\"0 0 100 100\"><path d=\"M0 0H50V100H0Z\"/></svg>";
+        var result = new MemoryStream();
+        RibbonSheet.FromDesign(new("Клас", "Georgia", leftHalf, leftHalf, is3D), [new RibbonPrint("", "", "")], result);
+        var objects = Objects(result.ToArray());
+        var text = objects.Single(o => o.Text is not null).Box;
+        var (left, right) = (objects[0].Box, objects[1].Box);
+        var gaps = (Before: text.Left - left.Right, After: right.Left - text.Right);
+        Assert.True(left.Right < text.Left && right.Left > text.Right);
+        Assert.Equal(!is3D, Math.Abs(gaps.Before - gaps.After) < 1);
+        Assert.True(!is3D || gaps.After < gaps.Before);
+    }
+
     [Fact]
     public async Task ProductsOfATemplate_AreTheOnesOnTheList()
     {
